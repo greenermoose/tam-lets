@@ -1,0 +1,20 @@
+WHATNOW
+
+What tam-lets is doing now and what comes next. Read this first.
+Revise it at the end of every session (work/README-work).
+
+Updated: 2026-12-27, with W1
+
+STATE
+
+  0.1.0 on dev (W1): the connection to tam-dock, and the tides applet. Needs
+  libtam 0.51.0, tam-atom 0.6.24, tam-pane 0.9.8 and tam-dock 0.4.66. Not
+  installed. No Tamlinux version includes it yet.
+
+NEXT
+
+  1. Fred tries it: playpen/tides, or playpen/tides bottom. Stop here if the
+     panel does not feel like the dock's other panels.
+  2. Then weather, agents and system information (plans/P01-applets.md). The
+     dock's P15 says what each needs. Weather is the first applet with
+     settings, so it adds the settings message to arch/connection.md.

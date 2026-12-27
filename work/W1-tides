@@ -1,0 +1,39 @@
+W1 THE REPOSITORY, THE CONNECTION AND TIDES (0.1.0)
+
+Date: 2026-12-27
+AI harness: Claude Code 2.1.358
+AI model: claude-opus-5-6
+
+GUIDANCE
+
+  Fred: "Approved, create the tam-lets repo and start with tides"
+
+  Fred decided that all applets share one program file with a clear process
+  name for each, and that weather and tides stay separate for now.
+
+DONE
+
+  - The repository, from tam-idol 1.16.0.
+  - src/applet.c: the applet's end of the connection, and its panel.
+  - src/tides.c came from tam-dock 0.4.65 (tides-widget.c) and
+    src/forecast-io.c from its forecast-io.c. Both used GLib there; here
+    they use libtam and the C library.
+  - The dock asked tides every second whether something was due. Now one
+    timer waits for the next request, and the kernel reports a changed
+    location file.
+  - Tides reads the place weather detected from weather's cache, and only
+    when that cache answers weather's present location.
+
+CHECKED
+
+  - make test and make sanitize pass.
+  - The panel is the same as the dock's own to the pixel, in the same place
+    (1280x720, scale 1, sample tides).
+  - tam-pane's input test uses the panel on both edges: hover, pin, keys,
+    Escape, a press elsewhere, Overflow and back, also at scale 1.25.
+  - One real request, for Boston, got predictions from NOAA.
+  - Cost and memory: plans/P01-applets.md.
+
+NOT DONE
+
+  - Fred has not tried it. Not installed.

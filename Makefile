@@ -1,0 +1,131 @@
+# tam-lets: the applets in tam-dock's bar. Plain Make; no other build system.
+#
+#   make            build build/tam-lets
+#   make test       unit tests, with this test in the dock's place
+#   make sanitize   the same tests with ASan and UBSan, in build/sanitize
+#   make install    install to PREFIX (default $HOME/.local)
+#   make uninstall  remove what install put there
+#   make clean      remove build/
+#
+# The only dependencies are the C library, libtam and tam-atom, the last two
+# linked statically. They come from the clones beside this one, or from
+# LIBTAM_PREFIX and ATOM_PREFIX when those are given.
+
+LUA ?= lua
+TIMING ?= 1
+export TIMING
+
+# The timer needs Lua 5.5 with the bit and ffi modules that tam-moon installs.
+# Without them, or with "make MAKE_TIMER=", the same stages run without
+# progress lines, times, stall checks or the block on sudo and pkexec in tests.
+ifneq ($(origin MAKE_TIMER),command line)
+MAKE_TIMER  := $(LUA) $(CURDIR)/tools/make-timer.lua
+ifneq ($(shell TAM_MAKE_STAGE_WAIT_FILE= $(MAKE_TIMER) wait true >/dev/null 2>&1 && echo yes),yes)
+MAKE_TIMER  :=
+ifeq ($(MAKELEVEL),0)
+$(warning no timing, stall checks or root block: $(LUA) cannot load bit and ffi; install tam-moon)
+endif
+endif
+endif
+RUN_SESSION  = $(if $(MAKE_TIMER),$(MAKE_TIMER) session,sh -c 'shift; exec "$$@"' _)
+RUN_STAGE    = $(if $(MAKE_TIMER),$(MAKE_TIMER) run,sh -c 'shift; exec "$$@"' _)
+RUN_EACH     = $(if $(MAKE_TIMER),$(MAKE_TIMER) each,sh -c 'shift; for c; do sh -c "$$c" || exit 1; done' _)
+# Build stages use every CPU, or share the jobs of an outer "make -j".
+JOBS        ?= $(shell nproc)
+PAR          = $(if $(findstring jobserver,$(MAKEFLAGS)),,-j$(JOBS))
+
+PREFIX ?= $(HOME)/.local
+BINDIR ?= $(PREFIX)/bin
+LIBTAM_DIR ?= ../libtam
+ATOM_DIR ?= ../tam-atom
+LIBTAM_LIBDIR = $(if $(LIBTAM_PREFIX),$(LIBTAM_PREFIX)/lib,$(LIBTAM_DIR)/build)
+LIBTAM_INCLUDE = $(or $(LIBTAM_PREFIX),$(LIBTAM_DIR))/include
+ATOM_LIBDIR = $(if $(ATOM_PREFIX),$(ATOM_PREFIX)/lib,$(ATOM_DIR)/build)
+ATOM_INCLUDE = $(or $(ATOM_PREFIX),$(ATOM_DIR))/include
+
+# Where objects and binaries go; make sanitize uses build/sanitize.
+B ?= build
+VERSION := $(shell tr -d '[:space:]' < VERSION)
+
+CFLAGS ?= -O2 -g
+override CFLAGS += -std=c17 -Wall -Wextra -Wpedantic -Wshadow -Wvla \
+	-D_GNU_SOURCE -DLETS_VERSION='"$(VERSION)"' \
+	-Isrc -I$(ATOM_INCLUDE) -I$(ATOM_DIR)/build/include -I$(LIBTAM_INCLUDE) \
+	-ffile-prefix-map=$(CURDIR)=. -MMD -MP
+# Leave out what no applet uses.
+override CFLAGS += -ffunction-sections -fdata-sections
+LIBS = $(ATOM_LIBDIR)/libatom.a $(LIBTAM_LIBDIR)/libtam-keymap.a \
+	$(LIBTAM_LIBDIR)/libtam.a
+LDLIBS = $(LIBS) -lm -Wl,--gc-sections
+
+OBJS = $(patsubst src/%.c,$(B)/%.o,$(wildcard src/*.c))
+TESTS = $(B)/tests/test_tides $(B)/tests/test_applet
+
+all:
+	+@$(RUN_SESSION) "tam-lets: all" $(MAKE) --no-print-directory _all
+
+_all:
+	@$(RUN_STAGE) "Build tam-lets" $(MAKE) $(PAR) --no-print-directory $(B)/tam-lets
+
+$(B)/tam-lets: $(OBJS) $(LIBS)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(LDLIBS)
+
+$(B)/%.o: src/%.c
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+# main.c reports the version, so rebuild it when VERSION changes.
+$(B)/main.o: VERSION
+
+# This one runs the program.
+$(B)/tests/test_applet: tests/test_applet.c $(B)/text.o $(LIBS)
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $< $(B)/text.o $(LDLIBS)
+
+# The others include the applet they check.
+$(B)/tests/test_%: tests/test_%.c $(OBJS) $(LIBS)
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $< \
+		$(filter-out $(B)/main.o $(B)/$*.o,$(OBJS)) $(LDLIBS)
+
+test:
+	+@$(RUN_SESSION) "tam-lets: test" $(MAKE) --no-print-directory _test
+
+_test:
+	@$(RUN_STAGE) "Build tam-lets" $(MAKE) $(PAR) --no-print-directory $(B)/tam-lets
+	@$(RUN_STAGE) "Build unit tests" $(MAKE) $(PAR) --no-print-directory $(TESTS)
+	@$(RUN_EACH) "Unit tests" "$(B)/tests/test_tides" \
+		"$(B)/tests/test_applet $(B)/tam-lets" \
+		"test \"\$$($(B)/tam-lets --version)\" = 'tam-lets $(VERSION)'"
+
+sanitize:
+	+@$(RUN_SESSION) "tam-lets: sanitize" $(MAKE) --no-print-directory _sanitize
+
+_sanitize:
+	+@$(MAKE) --no-print-directory B=build/sanitize \
+		CFLAGS='-O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all' \
+		_test
+
+install:
+	+@$(RUN_SESSION) "tam-lets: install" $(MAKE) --no-print-directory _install
+
+_install:
+	@$(RUN_STAGE) "Build tam-lets" $(MAKE) $(PAR) --no-print-directory $(B)/tam-lets
+	@$(RUN_STAGE) "Install tam-lets" install -Dm755 $(B)/tam-lets \
+		"$(DESTDIR)$(BINDIR)/tam-lets"
+
+uninstall:
+	+@$(RUN_SESSION) "tam-lets: uninstall" $(MAKE) --no-print-directory _uninstall
+
+_uninstall:
+	@$(RUN_STAGE) "Uninstall tam-lets" rm -f "$(DESTDIR)$(BINDIR)/tam-lets"
+
+clean:
+	+@$(RUN_SESSION) "tam-lets: clean" $(MAKE) --no-print-directory _clean
+
+_clean:
+	@$(RUN_STAGE) "Remove build output" rm -rf build
+
+.PHONY: all _all test _test sanitize _sanitize install _install uninstall _uninstall clean _clean
+
+-include $(shell find $(B) -name '*.d' 2>/dev/null)

@@ -1,0 +1,59 @@
+TAM-LETS - THE APPLETS IN THE TAMLINUX DOCK
+
+An applet shows an item in the bar of tam-dock and opens a panel. Each
+one runs in a process of its own, so an applet that stops or hangs does
+not take the dock with it. Written in C17 on libtam and tam-atom.
+
+Follows the tam-idol 1.16.0 standard.
+
+
+APPLETS
+
+  tides   the level of the tide, the next high and low, and a curve of
+          24 hours to look along
+
+  Weather, agents, system information, the calendar and the monitor
+  panel follow; see ROADMAP.md.
+
+
+USE
+
+  tam-dock starts an applet when its layout names it, such as
+  "fred.tides", and stops it when the layout no longer does. Nobody
+  starts one by hand:
+
+    tam-lets --help      list the applets
+    tam-lets --version
+
+  All applets share this one program file. Each names its process after
+  itself, so a process list shows tam-tides.
+
+  The dock's README describes what each applet does and which files it
+  keeps. Set TAMLINUX_TIDES_OFFLINE=1 to stop requests to a server.
+
+
+BUILD
+
+  make            build build/tam-lets
+  make test       run the tests
+  make sanitize   run them with ASan and UBSan
+  make install    install to PREFIX, by default ~/.local
+
+  It needs the C library, libtam 0.51.0 and tam-atom 0.6.24 to build.
+  Clones beside this one are used unless LIBTAM_PREFIX and ATOM_PREFIX
+  name installed copies. Fetching uses curl. The panel needs tam-pane
+  0.9.8 or later, and the dock is tam-dock 0.4.66 or later.
+
+  playpen/tides tries it in a window of its own.
+
+
+FILES
+
+  src/main.c          picks the applet
+  src/applet.c        the connection, the item and the panel
+  src/tides.c         tides
+  src/forecast-io.c   requests and private caches
+  src/text.c          strings
+
+  arch/connection.md describes the messages. work/WHATNOW says what comes
+  next.
