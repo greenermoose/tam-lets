@@ -1,0 +1,8 @@
+#!/bin/sh
+# Try the Agents applet in a nested desktop, with sample agent usage and no
+# requests to a server. Needs builds of tam-dock (../tam-twig) and
+# tam-pane beside this repository.
+#
+#   playpen/agents [top|bottom]
+cd "$(dirname "$0")/.." || exit
+TAM_LETS=$PWD/build/tam-lets exec ../tam-twig/tests/agents-preview "$@"

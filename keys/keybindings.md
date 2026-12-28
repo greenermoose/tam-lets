@@ -15,6 +15,12 @@ belong to `tam-pane` and keep working.
 
 Any key except `Escape` also keeps open a panel that was opened by hovering.
 
+## Agents
+
+| Key | Where | Action |
+| --- | --- | --- |
+| `Enter`, `Space` | Tabs | Show that agent |
+
 ## Tides
 
 | Key | Where | Action |

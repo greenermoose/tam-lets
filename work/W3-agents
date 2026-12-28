@@ -1,0 +1,50 @@
+W3 AGENTS (0.2.1)
+
+Date: 2026-12-28
+AI harness: Claude Code 2.1.358
+AI model: claude-sonnet-5-6
+Commits: This record accompanies the change.
+
+GUIDANCE
+
+  Fred: "Plan: Coordinate with the other claude session working on tam-lets.
+  Do the next available work slice for tam-lets."
+
+  Fred approved the plan: move agents after weather lands, keep names,
+  settings, cache files, shortcuts and tam-shell calls unchanged, and stop
+  on any difference in how the panel behaves.
+
+DONE
+
+  - src/agents.c, agents-data.c and agents-sync.c came from tam-dock 0.4.70
+    (agents-widget.c), without GLib. The footer still says fred.agents.
+  - The usage scripts and their tests moved to src/plugins/fred.agents and
+    tests/agents, and install under share/tamlinux/plugins as before.
+  - The helpers both programs need (a closed environment, finding a
+    plugin's helper) went to libtam 0.52.0.
+  - A panel that grows now keeps the old frame until the new size arrives
+    (tam-atom 0.6.27), as the dock's popup did.
+
+CHECKED
+
+  - make test and make sanitize pass.
+  - The hovered panel is the same as the dock's own to the pixel on both
+    edges.
+  - tam-pane's input test passes: hover, and the pointer following a tab
+    as the panel widens.
+  - A usage script that takes 6 seconds holds up neither the panel nor
+    tam-shell.
+  - Cost and memory: plans/P01-applets.md.
+
+DIFFERENT FROM THE DOCK'S OWN PANEL
+
+  - Opened by tam-shell, the panel looks like the clicked one and is as tall
+    as it needs to be. It was a card of 400x500 that scrolled. Weather does
+    the same, which Fred kept for weather.
+  - If right click on the bar item cannot start the agent picker, the reason
+    goes to the journal. The dock showed it as hover text on the item.
+
+NOT DONE
+
+  - Fred has not tried it.
+  - The scroll position of a panel opened from Overflow was not compared.

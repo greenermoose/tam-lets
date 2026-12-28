@@ -32,7 +32,7 @@ struct applet {
     void (*action)(const char *name);
 };
 
-extern const struct applet tides_applet, weather_applet;
+extern const struct applet agents_applet, tides_applet, weather_applet;
 
 /* Say how the bar shows this applet. style is "normal" or "alert". */
 void applet_item(const char *icon, const char *text, const char *style,

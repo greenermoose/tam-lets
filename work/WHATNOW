@@ -3,9 +3,15 @@ WHATNOW
 What tam-lets is doing now and what comes next. Read this first.
 Revise it at the end of every session (work/README-work).
 
-Updated: 2026-12-28, with W2
+Updated: 2026-12-28, with W3
 
 STATE
+
+  0.2.1 on dev (W3): the Agents applet and its usage scripts, from tam-dock.
+  Needs tam-dock 0.4.71 and libtam 0.52.0. A tab that widens the panel draws
+  once only with tam-atom 0.6.27. That dock with tam-lets 0.2.0 shows no
+  Agents, so install them together. In ~/.local/bin on bosgame since
+  2026-12-28; Fred has not tried it. No Tamlinux version includes it yet.
 
   0.2.0 on dev (W2): the weather applet, and settings that an applet reads
   and saves through the dock. Weather needs tam-dock 0.4.70. That dock with
@@ -18,8 +24,8 @@ STATE
 
 NEXT
 
-  1. Fred tries weather: playpen/weather, or playpen/weather bottom.
-  2. Agents, then system information (plans/P01-applets.md). The dock's P15
+  1. Fred tries weather and agents: playpen/weather and playpen/agents.
+  2. System information (plans/P01-applets.md). The dock's P15
      says what each needs. A new applet adds its struct applet here, and in
      tam-twig a value in src/applet.h, a row in src/applet.c and a tile in
      src/main.c.
