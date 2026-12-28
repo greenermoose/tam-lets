@@ -1,0 +1,38 @@
+W5 THE CALENDAR APPLET (0.3.0)
+
+Date: 2026-12-28
+AI harness: Claude Code 2.1.358
+AI model: claude-sonnet-5-6
+Commits: This record accompanies the change.
+
+GUIDANCE
+
+  Fred: "Plan: do the next work slice for tam-lets" then "Start the plan".
+
+DONE
+
+  - The calendar panel and its event editor moved here from tam-dock
+    0.4.74. The clock stays in the dock and keeps fetching events.
+  - A new message, changed, tells the dock to read the events again.
+  - playpen/calendar.
+
+CHECKED
+
+  - make test and make sanitize, including adding and deleting a local
+    event through the panel's own helper.
+  - In tam-twig: make test, with the clock input test of tam-pane 0.9.21.
+  - Screenshots on both edges and at 1.25 scale beside tam-dock 0.4.66.
+    At 1.25 the new panel is a little taller and shows more events.
+  - Idle cost and memory: plans/P01-applets.md.
+
+FAILED
+
+  - The first panel was darker and narrower inside than the old popup,
+    since an applet's panel is a plain window. The calendar now draws a
+    card to its edges as the dock's popups do.
+
+NOT DONE
+
+  - Fred has not tried it.
+  - The panel opened from Overflow was not compared by screenshot, and the
+    time for a new event to reach the clock was not measured.

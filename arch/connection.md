@@ -34,6 +34,7 @@ Overflow. `serial` numbers the opening.
 | `item` | `icon` `text` `style` `shown` | What the bar shows |
 | `panel` | `serial` `state` | See below |
 | `done` | | A `click` or `action` was received |
+| `changed` | | A file the dock reads was written; read it again |
 | `save` | `json` | Replace these settings. See below |
 
 `style` is `normal` or `alert`. `icon` and `text` are at most 128 bytes
@@ -44,7 +45,7 @@ each. The bar shows nothing before the first `item`.
 - `open`, or `closed` when the panel closed from its side or could not open
 - `entered` and `left`, for the pointer
 - `pinned`, when a panel opened by hovering was used and so stays open
-- `back`, when it closed with Back to Overflow
+- `back`, when it closed with its Back button
 
 The dock ignores a `panel` with an older `serial`.
 

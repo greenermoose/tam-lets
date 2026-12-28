@@ -59,7 +59,7 @@ LIBS = $(ATOM_LIBDIR)/libatom.a $(LIBTAM_LIBDIR)/libtam-dbus.a $(LIBTAM_LIBDIR)/
 LDLIBS = $(LIBS) $(shell pkg-config --libs dbus-1) -lm -Wl,--gc-sections
 
 OBJS = $(patsubst src/%.c,$(B)/%.o,$(wildcard src/*.c))
-TESTS = $(B)/tests/test_agents $(B)/tests/test_sysinfo $(B)/tests/test_tides $(B)/tests/test_weather $(B)/tests/test_applet
+TESTS = $(B)/tests/test_agents $(B)/tests/test_calendar $(B)/tests/test_sysinfo $(B)/tests/test_tides $(B)/tests/test_weather $(B)/tests/test_applet
 
 all:
 	+@$(RUN_SESSION) "tam-lets: all" $(MAKE) --no-print-directory _all
@@ -88,13 +88,16 @@ $(B)/tests/test_%: tests/test_%.c $(OBJS) $(LIBS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $< \
 		$(filter-out $(B)/main.o $(B)/$*.o,$(OBJS)) $(LDLIBS)
 
+# The calendar's event helper; the dock installs the fetcher it uses.
+CLOCK_DIR = share/tamlinux/plugins/fred.clock
+
 # The collectors of the Agents applet, installed beside the program.
 AGENT_DIR = share/tamlinux/plugins/fred.agents
 AGENT_BINS = $(wildcard src/plugins/fred.agents/bin/*)
 # Their tests run with the Lua harness of the tam-twig clone beside this one.
 # One of them waits 12 seconds for a helper that never answers.
 TWIG_DIR ?= ../tam-twig
-AGENT_TESTS = $(wildcard tests/agents/test_*.lua)
+AGENT_TESTS = $(wildcard tests/agents/test_*.lua) $(wildcard tests/clock/test_*.lua)
 
 test:
 	+@$(RUN_SESSION) "tam-lets: test" $(MAKE) --no-print-directory _test
@@ -102,7 +105,7 @@ test:
 _test:
 	@$(RUN_STAGE) "Build tam-lets" $(MAKE) $(PAR) --no-print-directory $(B)/tam-lets
 	@$(RUN_STAGE) "Build unit tests" $(MAKE) $(PAR) --no-print-directory $(TESTS)
-	@$(RUN_EACH) "Unit tests" "$(B)/tests/test_agents" "$(B)/tests/test_sysinfo" "$(B)/tests/test_tides" "$(B)/tests/test_weather" \
+	@$(RUN_EACH) "Unit tests" "$(B)/tests/test_agents" "$(B)/tests/test_calendar" "$(B)/tests/test_sysinfo" "$(B)/tests/test_tides" "$(B)/tests/test_weather" \
 		"$(B)/tests/test_applet $(B)/tam-lets" \
 		"test \"\$$($(B)/tam-lets --version)\" = 'tam-lets $(VERSION)'"
 	@TAM_STALL_LIMIT=30 $(RUN_EACH) "Collector tests" $(foreach t,$(AGENT_TESTS),"$(LUA) $(TWIG_DIR)/tests/run.lua $(t)")
@@ -123,6 +126,8 @@ _install:
 	@$(RUN_STAGE) "Install tam-lets" install -Dm755 $(B)/tam-lets \
 		"$(DESTDIR)$(BINDIR)/tam-lets"
 	@$(RUN_STAGE) "Install agent collectors" $(MAKE) --no-print-directory _install-agents
+	@$(RUN_STAGE) "Install calendar helper" install -Dm755 src/plugins/fred.clock/manage-event.lua \
+		"$(DESTDIR)$(PREFIX)/$(CLOCK_DIR)/manage-event.lua"
 
 _install-agents:
 	mkdir -p "$(DESTDIR)$(PREFIX)/$(AGENT_DIR)/bin"
@@ -134,6 +139,7 @@ uninstall:
 
 _uninstall:
 	@$(RUN_STAGE) "Uninstall tam-lets" rm -f "$(DESTDIR)$(BINDIR)/tam-lets"
+	@$(RUN_STAGE) "Uninstall calendar helper" rm -f "$(DESTDIR)$(PREFIX)/$(CLOCK_DIR)/manage-event.lua"
 	@$(RUN_STAGE) "Uninstall agent collectors" rm -rf "$(DESTDIR)$(PREFIX)/$(AGENT_DIR)"
 
 clean:

@@ -14,6 +14,11 @@ struct applet {
     const char *id;       /* the widget in the dock's layout */
     const char *actions;  /* calls it accepts, separated by commas */
     int width;            /* least panel width, logical */
+    /* Draw the panel as the dock draws a popup: a card to its edges. */
+    bool popup_look;
+    /* The button of a panel opened from inside the dock's popup. NULL says
+     * "Back to Overflow". */
+    const char *back;
 
     /* The applet's entry in the dock's settings.json, borrowed: once before
      * start, and again when it changes. NULL when it has no settings. */
@@ -32,8 +37,8 @@ struct applet {
     void (*action)(const char *name);
 };
 
-extern const struct applet agents_applet, sysinfo_applet, tides_applet,
-    weather_applet;
+extern const struct applet agents_applet, calendar_applet, sysinfo_applet,
+    tides_applet, weather_applet;
 
 /* Say how the bar shows this applet. style is "normal" or "alert". */
 void applet_item(const char *icon, const char *text, const char *style,
@@ -42,6 +47,8 @@ void applet_item(const char *icon, const char *text, const char *style,
  * which only the dock writes. values is borrowed. False when nothing was
  * sent; otherwise settings and saved follow. */
 bool applet_save(tam_jtree *values);
+/* Tell the dock that a file it reads has changed. */
+void applet_changed(void);
 /* Close the panel as Escape does. */
 void applet_panel_close(void);
 /* A button that calls cb with data, or NULL. */

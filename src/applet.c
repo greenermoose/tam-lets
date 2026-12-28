@@ -38,6 +38,12 @@ static void panel_ended(const char *state) {
     }
 }
 
+void applet_changed(void) {
+    if (dock != NULL) {
+        tam_link_send(dock, "changed", NULL);
+    }
+}
+
 void applet_panel_close(void) {
     panel_ended("closed");
 }
@@ -138,11 +144,23 @@ static bool build_panel(const tam_link_msg_t *msg) {
     if (body == NULL) {
         return false;
     }
+    if (self->popup_look) {
+        struct atom_theme theme = *atom_theme_get();
+        atom_theme_load_string(&theme, "[style]\n"
+            "window.applet-popup.bg = #00000000\n"
+            "window.applet-popup.padding = 0\n");
+        atom_theme_set(&theme);
+        if (atom_layer_alpha_enable(panel.window) != 0) {
+            return false;
+        }
+        atom_style(panel.window, "applet-popup");
+        atom_style(body, "card");
+    }
     atom_box_padding_set(body, 8);
     atom_box_spacing_set(body, 4);
     atom_expand(body, 1, 1);
     if (tam_link_long(msg, "back", 0, 1, 0) != 0) {
-        atom_on(atom_button_add(body, "Back to Overflow"), ATOM_CLICKED, back, NULL);
+        atom_on(atom_button_add(body, self->back != NULL ? self->back : "Back to Overflow"), ATOM_CLICKED, back, NULL);
     }
     atom_win_hover_set(panel.window, panel_hover, NULL);
     atom_win_click_set(panel.window, panel_clicked, NULL);

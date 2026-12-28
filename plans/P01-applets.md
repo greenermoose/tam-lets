@@ -1,7 +1,7 @@
 # P01: six applets out of the dock
 
 - **Status:** in progress. Fred accepted tides on Tamlinux 0.9.1. Weather,
-  agents and system information are built.
+  agents, system information and the calendar are built.
 - **Versions:** 0.1.0 to 0.3.x
 
 The design, its reasons and the power budget are in `tam-twig`,
@@ -15,7 +15,8 @@ This plan holds the steps in this repository.
 2. **0.2.x, weather, agents, then system information.** Weather, with the
    settings messages, is built in 0.2.0, agents in 0.2.1 and system
    information in 0.2.2 (2026-12-28).
-3. **0.3.x, calendar, then monitor.** Measure all six together.
+3. **0.3.x, calendar, then monitor.** The calendar is built in 0.3.0
+   (2026-12-28). Monitor is next; measure all six together.
 
 ## Each applet is accepted when
 
@@ -76,3 +77,15 @@ layout that holds system information and no requests:
       system information alone        0.000           0.000
 
 System information uses 0.3 MB of its own before its panel opens.
+
+## Calendar, measured
+
+2026-12-28, 45 seconds, two docks at the same time, three times, with the
+stock layout and no requests:
+
+    dock                              CPU ms/s        wakeups/s
+    0.4.66 installed                  2.83 to 2.95    7.47 to 7.64
+    0.4.74 with its applets           2.67 to 2.80    7.51 to 7.56
+
+The calendar is not started until its panel opens, so it uses nothing before
+then. After opening it used 0.33 MB of its own.

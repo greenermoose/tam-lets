@@ -3,9 +3,14 @@ WHATNOW
 What tam-lets is doing now and what comes next. Read this first.
 Revise it at the end of every session (work/README-work).
 
-Updated: 2026-12-28, with W4
+Updated: 2026-12-28, with W5
 
 STATE
+
+  0.3.0 on dev (W5): the calendar applet, from tam-dock. Needs tam-dock
+  0.4.74. Install them together: that dock with tam-lets 0.2.2 has no
+  calendar, and tam-lets 0.3.0 alone adds nothing to an older dock.
+  Fred has not tried it. No Tamlinux version includes it yet.
 
   0.2.2 on dev (W4): the system information applet, from tam-dock. Needs
   tam-dock 0.4.73 and libtam 0.54.0, and now links libdbus. That dock with
@@ -29,10 +34,10 @@ STATE
 
 NEXT
 
-  1. Fred tries weather, agents and system information:
-     playpen/weather, playpen/agents and playpen/sysinfo.
-  2. The calendar (plans/P01-applets.md). The dock's P15
-     says what each needs. A new applet adds its struct applet here, and in
-     tam-twig a value in src/applet.h, a row in src/applet.c and a tile in
-     src/main.c.
-  3. The calendar is the first applet that saves settings (applet_save).
+  1. Fred tries the calendar, weather, agents and system information:
+     playpen/calendar, playpen/weather, playpen/agents, playpen/sysinfo.
+  2. The monitor applet (plans/P01-applets.md), then measure all six
+     together.
+  3. Applet panels other than the calendar are darker and have a wider
+     margin than the dock's popups. The calendar sets popup_look in its
+     struct applet to match; the others can if Fred wants them to.

@@ -1,0 +1,8 @@
+#!/bin/sh
+# Try the calendar applet in a nested desktop, with a private calendar and no
+# requests to a server. Needs builds of tam-dock (../tam-twig) and tam-pane
+# beside this repository. Click the clock.
+#
+#   playpen/calendar [top|bottom]
+cd "$(dirname "$0")/.." || exit
+TAM_LETS=$PWD/build/tam-lets exec ../tam-twig/tests/clock-preview "$@"
