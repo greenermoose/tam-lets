@@ -90,3 +90,16 @@ stock layout and no requests:
 
 The calendar is not started until its panel opens, so it uses nothing before
 then. After opening it used 0.33 MB of its own.
+
+## All six, measured
+
+2026-12-28, 45 seconds, two docks at the same time, three times, with a
+layout that holds all six and no requests:
+
+    dock                              CPU ms/s        wakeups/s
+    0.8.12 (0.4.61)                   2.85 to 3.05    7.53 to 7.58
+    0.4.78 with tam-lets 0.3.2        2.71 to 2.76    7.51 to 7.60
+      each of five applets            0.000           0.000
+
+Each applet with a bar item uses 0.30 to 0.35 MB of its own before its
+panel opens. The calendar was not running, since its panel was not opened.
