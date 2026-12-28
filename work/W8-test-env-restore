@@ -1,0 +1,20 @@
+W8 RESTORE UNSET VARIABLES IN A MONITOR TEST (0.3.3)
+
+Date: 2026-12-28
+AI harness: Claude Code 2.1.358
+AI model: claude-sonnet-5-6
+
+GUIDANCE
+
+  Fred: "Package up and test Tamlinux 0.9.2"
+
+DONE
+
+  The test helper left a variable set when it had been unset before, so
+  the brightness test failed in a clean environment. It passed in a
+  desktop session, where TAMLINUX_BIN is already set. The program is
+  unchanged.
+
+CHECKED
+
+  make test passes in a fresh clone at the 0.9.2 pins.

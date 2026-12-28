@@ -3,9 +3,12 @@ WHATNOW
 What tam-lets is doing now and what comes next. Read this first.
 Revise it at the end of every session (work/README-work).
 
-Updated: 2026-12-28, with W7
+Updated: 2026-12-28, with W8
 
 STATE
+
+  0.3.3 on dev (W8): a test fix for 0.9.2 packaging. The applets are those
+  of 0.3.2.
 
   0.3.2 on dev (W7): the usage scripts of the Agents applet keep the counts
   of each session file, so a refresh takes 3 s of CPU, not 90. Needs nothing

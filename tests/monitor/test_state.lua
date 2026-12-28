@@ -10,7 +10,8 @@ local function with_env(map, fn)
   for k in pairs(map) do saved[k] = os.getenv(k) end
   for k, v in pairs(map) do set_env(k, v) end
   local ok, err = pcall(fn)
-  for k, v in pairs(saved) do set_env(k, v) end
+  -- Walk map, not saved: a variable that was unset has no entry in saved.
+  for k in pairs(map) do set_env(k, saved[k]) end
   if not ok then error(err, 0) end
 end
 
