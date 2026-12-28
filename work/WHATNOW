@@ -3,9 +3,13 @@ WHATNOW
 What tam-lets is doing now and what comes next. Read this first.
 Revise it at the end of every session (work/README-work).
 
-Updated: 2026-12-28, with W6
+Updated: 2026-12-28, with W7
 
 STATE
+
+  0.3.2 on dev (W7): the usage scripts of the Agents applet keep the counts
+  of each session file, so a refresh takes 3 s of CPU, not 90. Needs nothing
+  new. The scripts alone are in ~/.local on bosgame, with tam-lets 0.3.0.
 
   0.3.1 on dev (W6): the Monitors applet, from tam-dock. Needs tam-dock
   0.4.78 and tam-atom 0.6.29. Install them together: that dock with tam-lets

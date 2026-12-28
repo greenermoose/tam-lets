@@ -1,0 +1,46 @@
+W7 THE USAGE SCRIPTS READ ONLY WHAT IS NEW (0.3.2)
+
+Date: 2026-12-28
+AI harness: Claude Code 2.1.358
+AI model: claude-opus-5-6
+Commits: 33aaea6, 9bf2768 and the one with this record.
+
+GUIDANCE
+
+  Fred: "yes, find out why and fix it. that's way too inefficient", about
+  the Codex usage script. Then "yes" to the same for Claude, Cursor and
+  Muse.
+
+DONE
+
+  - The JSON decoder that all five scripts carry takes whole strings at
+    once. It read one character at a time.
+  - The Codex script decodes only the lines it counts, keeps the counts of
+    each session file, and reads a file that grew from where it stopped.
+  - The Claude, Cursor and Muse scripts keep the counts of each file and
+    read a file again when it changed. Claude keeps a line for each message,
+    because resumed sessions repeat messages of other files.
+  - The kept counts are in ~/.cache/tamlinux/agents/*-files-*.json. A new
+    time zone or a damaged file counts afresh.
+
+CHECKED
+
+  - The totals are the same as the old scripts gave: Codex, Cursor and Muse
+    on Fred's sessions, Claude on fixed copies of part of them.
+  - 6735 real, cut and altered lines decode as before.
+  - tests/agents/test_codex_scan.lua and test_kept_counts.lua, and the older
+    collector tests.
+  - CPU of each scan, before and with kept counts: Codex 46 s and 0.05 s,
+    Claude 25 s and 0.1 s, Cursor 9 s and 0.1 s, Muse 5 s and 0.1 s. A
+    refresh of all five takes 3 s of CPU and 2 s of time.
+
+FAILED
+
+  - Each refresh, every 15 minutes, read all sessions again: 396 MB for
+    Codex alone.
+
+NOT DONE
+
+  - The Codex scan expects a session file only to grow. One rewritten in
+    place and longer would be miscounted.
+  - The other 2 to 3 s of a refresh were not looked into.
