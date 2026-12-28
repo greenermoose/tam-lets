@@ -38,6 +38,20 @@ static void panel_ended(const char *state) {
     }
 }
 
+void applet_panel_close(void) {
+    panel_ended("closed");
+}
+
+atom_widget *applet_button(atom_widget *parent, const char *text, atom_cb cb,
+    void *data) {
+    atom_widget *button = atom_button_add(parent, text);
+    if (button != NULL && atom_on(button, ATOM_CLICKED, cb, data) == 0) {
+        return button;
+    }
+    atom_del(button);
+    return NULL;
+}
+
 static void panel_lost(atom_widget *window, void *data) {
     (void)data;
     if (window == panel.window) {
@@ -150,6 +164,22 @@ static void open_panel(const tam_link_msg_t *msg) {
     send_panel(panel.serial, "closed");
 }
 
+/* The applet's settings as the dock wrote them in a message, if any. */
+static void read_settings(const char *json) {
+    tam_jtree *entry = json == NULL ? NULL :
+        tam_jtree_parse_strict(json, strlen(json), TAM_JTREE_OBJECT);
+    if (self->settings != NULL) {
+        self->settings(entry);
+    }
+    tam_jtree_put(entry);
+}
+
+bool applet_save(tam_jtree *values) {
+    const char *json = tam_jtree_format(values, TAM_JTREE_COMPACT);
+    return dock != NULL && json != NULL &&
+        tam_link_send(dock, "save", "json", json, NULL) == 0;
+}
+
 static void hello(const tam_link_msg_t *msg) {
     if (strcmp(msg->name, "hello") != 0 ||
         tam_link_long(msg, "version", 1, INT32_MAX, 0) != VERSION_SPOKEN) {
@@ -159,6 +189,7 @@ static void hello(const tam_link_msg_t *msg) {
     }
     started = true;
     tam_link_send(dock, "ready", "version", "1", "actions", self->actions, NULL);
+    read_settings(tam_link_get(msg, "settings"));
     self->start();
 }
 
@@ -184,6 +215,12 @@ static void on_message(tam_link_t *link, const tam_link_msg_t *msg, void *data) 
         open_panel(msg);
     } else if (strcmp(msg->name, "close") == 0) {
         close_panel();
+    } else if (strcmp(msg->name, "settings") == 0) {
+        read_settings(tam_link_get(msg, "json"));
+    } else if (strcmp(msg->name, "saved") == 0) {
+        if (self->saved != NULL) {
+            self->saved(tam_link_long(msg, "ok", 0, 1, 0) != 0);
+        }
     } else if (strcmp(msg->name, "click") == 0) {
         const char *button = tam_link_get(msg, "button");
         if (self->click != NULL && button != NULL) {

@@ -7,6 +7,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <math.h>
 #include <stdio.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -213,4 +214,86 @@ char *forecast_helper(const char *command) {
         path = local != NULL ? command_in(local, command) : NULL;
     }
     return path;
+}
+
+void forecast_watch(tam_watch_t *watcher, const char *folder, const char *path,
+    tam_watch_fn changed) {
+    if (folder == NULL || path == NULL || !tam_fs_mkdir_p(folder, 0700) ||
+        tam_watch_add_file(watcher, path, changed, NULL) < 0) {
+        fprintf(stderr, "tam-lets: cannot watch %s: %s\n",
+            path != NULL ? path : "a location file", strerror(errno));
+    }
+}
+
+tam_jtree *key(tam_jtree *object, const char *name) {
+    tam_jtree *value = NULL;
+    tam_jtree_object_get_ex(object, name, &value);
+    return value;
+}
+
+tam_jtree *at(tam_jtree *array, size_t i) {
+    return tam_jtree_is_type(array, TAM_JTREE_ARRAY) ?
+        tam_jtree_array_get_idx(array, i) : NULL;
+}
+
+size_t count(tam_jtree *array, size_t limit) {
+    return tam_jtree_is_type(array, TAM_JTREE_ARRAY) ?
+        MIN(tam_jtree_array_length(array), limit) : 0;
+}
+
+const char *str(tam_jtree *value) {
+    return tam_jtree_is_type(value, TAM_JTREE_STRING) ?
+        tam_jtree_get_string(value) : "";
+}
+
+double number(tam_jtree *value) {
+    if (tam_jtree_is_type(value, TAM_JTREE_DOUBLE) ||
+        tam_jtree_is_type(value, TAM_JTREE_INT)) {
+        return tam_jtree_get_double(value);
+    }
+    const char *text = str(value);
+    char *end;
+    const double result = strtod(text, &end);
+    return end != text && *end == '\0' ? result : NAN;
+}
+
+bool coordinates(double lat, double lon) {
+    return fabs(lat) <= 90 && fabs(lon) <= 180;
+}
+
+char *coordinate_text(double lat, double lon) {
+    char a[32], b[32];
+    snprintf(a, sizeof a, "%.8f", lat == 0 ? 0 : lat);
+    snprintf(b, sizeof b, "%.8f", lon == 0 ? 0 : lon);
+    char *parts[] = {a, b};
+    for (size_t i = 0; i < TAM_ARRAY_LEN(parts); i++) {
+        char *end = parts[i] + strlen(parts[i]) - 1;
+        while (*end == '0') {
+            *end-- = '\0';
+        }
+        if (*end == '.') {
+            *end = '\0';
+        }
+    }
+    return format("%s,%s", a, b);
+}
+
+/* One number with nothing but spaces around it. */
+static bool read_number(const char *text, const char *stop, double *out) {
+    char *end;
+    *out = strtod(text, &end);
+    if (end == text) {
+        return false;
+    }
+    while (end < stop && *end == ' ') {
+        end++;
+    }
+    return end == stop;
+}
+
+bool read_coordinates(const char *text, double *lat, double *lon) {
+    const char *comma = strchr(text, ',');
+    return comma != NULL && read_number(text, comma, lat) &&
+        read_number(comma + 1, comma + strlen(comma), lon) &&
+        coordinates(*lat, *lon);
 }

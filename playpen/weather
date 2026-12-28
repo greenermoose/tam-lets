@@ -1,0 +1,8 @@
+#!/bin/sh
+# Try the weather applet in a nested desktop, with sample weather and no
+# requests to a server. Needs builds of tam-dock (../tam-twig) and
+# tam-pane beside this repository.
+#
+#   playpen/weather [top|bottom]
+cd "$(dirname "$0")/.." || exit
+TAM_LETS=$PWD/build/tam-lets exec ../tam-twig/tests/weather-preview "$@"

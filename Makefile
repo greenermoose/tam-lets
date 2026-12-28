@@ -59,7 +59,7 @@ LIBS = $(ATOM_LIBDIR)/libatom.a $(LIBTAM_LIBDIR)/libtam-keymap.a \
 LDLIBS = $(LIBS) -lm -Wl,--gc-sections
 
 OBJS = $(patsubst src/%.c,$(B)/%.o,$(wildcard src/*.c))
-TESTS = $(B)/tests/test_tides $(B)/tests/test_applet
+TESTS = $(B)/tests/test_tides $(B)/tests/test_weather $(B)/tests/test_applet
 
 all:
 	+@$(RUN_SESSION) "tam-lets: all" $(MAKE) --no-print-directory _all
@@ -77,10 +77,10 @@ $(B)/%.o: src/%.c
 # main.c reports the version, so rebuild it when VERSION changes.
 $(B)/main.o: VERSION
 
-# This one runs the program.
-$(B)/tests/test_applet: tests/test_applet.c $(B)/text.o $(LIBS)
+# This one runs the program, and the frame with an applet of its own.
+$(B)/tests/test_applet: tests/test_applet.c $(B)/applet.o $(B)/text.o $(LIBS)
 	@mkdir -p $(@D)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $< $(B)/text.o $(LDLIBS)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $< $(B)/applet.o $(B)/text.o $(LDLIBS)
 
 # The others include the applet they check.
 $(B)/tests/test_%: tests/test_%.c $(OBJS) $(LIBS)
@@ -94,7 +94,7 @@ test:
 _test:
 	@$(RUN_STAGE) "Build tam-lets" $(MAKE) $(PAR) --no-print-directory $(B)/tam-lets
 	@$(RUN_STAGE) "Build unit tests" $(MAKE) $(PAR) --no-print-directory $(TESTS)
-	@$(RUN_EACH) "Unit tests" "$(B)/tests/test_tides" \
+	@$(RUN_EACH) "Unit tests" "$(B)/tests/test_tides" "$(B)/tests/test_weather" \
 		"$(B)/tests/test_applet $(B)/tam-lets" \
 		"test \"\$$($(B)/tam-lets --version)\" = 'tam-lets $(VERSION)'"
 

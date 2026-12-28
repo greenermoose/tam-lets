@@ -9,11 +9,12 @@ Follows the tam-idol 1.16.0 standard.
 
 APPLETS
 
-  tides   the level of the tide, the next high and low, and a curve of
-          24 hours to look along
+  tides     the level of the tide, the next high and low, and a curve of
+            24 hours to look along
+  weather   current conditions, the next 48 hours and 10 days
 
-  Weather, agents, system information, the calendar and the monitor
-  panel follow; see ROADMAP.md.
+  Agents, system information, the calendar and the monitor panel
+  follow; see ROADMAP.md.
 
 
 USE
@@ -26,10 +27,11 @@ USE
     tam-lets --version
 
   All applets share this one program file. Each names its process after
-  itself, so a process list shows tam-tides.
+  itself, so a process list shows tam-tides and tam-weather.
 
   The dock's README describes what each applet does and which files it
-  keeps. Set TAMLINUX_TIDES_OFFLINE=1 to stop requests to a server.
+  keeps. Set TAMLINUX_TIDES_OFFLINE=1 or TAMLINUX_WEATHER_OFFLINE=1 to
+  stop requests to a server.
 
 
 BUILD
@@ -42,9 +44,10 @@ BUILD
   It needs the C library, libtam 0.51.0 and tam-atom 0.6.24 to build.
   Clones beside this one are used unless LIBTAM_PREFIX and ATOM_PREFIX
   name installed copies. Fetching uses curl. The panel needs tam-pane
-  0.9.8 or later, and the dock is tam-dock 0.4.66 or later.
+  0.9.8 or later. Tides needs tam-dock 0.4.66 or later, and weather
+  needs 0.4.70.
 
-  playpen/tides tries it in a window of its own.
+  playpen/tides and playpen/weather try them in a window of their own.
 
 
 FILES
@@ -52,7 +55,8 @@ FILES
   src/main.c          picks the applet
   src/applet.c        the connection, the item and the panel
   src/tides.c         tides
-  src/forecast-io.c   requests and private caches
+  src/weather.c       weather
+  src/forecast-io.c   requests, private caches and reading answers
   src/text.c          strings
 
   arch/connection.md describes the messages. work/WHATNOW says what comes

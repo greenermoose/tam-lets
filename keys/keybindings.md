@@ -22,3 +22,11 @@ Any key except `Escape` also keeps open a panel that was opened by hovering.
 | `Left`, `Right` | Curve | Look 15 minutes earlier or later |
 | `Home` | Curve | Back to now |
 | `Escape` | Location | Leave the location without a change |
+
+## Weather
+
+| Key | Where | Action |
+| --- | --- | --- |
+| `Left`, `Right` | Hours | Look earlier or later |
+| `Enter` | Hours | Change the location |
+| `Escape` | Location | Leave the location without a change |

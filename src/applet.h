@@ -6,6 +6,7 @@
 
 #include <atom/atom.h>
 #include <stdbool.h>
+#include <tam_jtree.h>
 
 struct applet {
     const char *name;     /* on the command line, such as "tides" */
@@ -14,6 +15,11 @@ struct applet {
     const char *actions;  /* calls it accepts, separated by commas */
     int width;            /* least panel width, logical */
 
+    /* The applet's entry in the dock's settings.json, borrowed: once before
+     * start, and again when it changes. NULL when it has no settings. */
+    void (*settings)(tam_jtree *entry);
+    /* What became of applet_save. NULL when the applet never saves. */
+    void (*saved)(bool ok);
     /* Begin and end the work that runs without a panel. start sends the
      * first item. */
     void (*start)(void);
@@ -26,11 +32,20 @@ struct applet {
     void (*action)(const char *name);
 };
 
-extern const struct applet tides_applet;
+extern const struct applet tides_applet, weather_applet;
 
 /* Say how the bar shows this applet. style is "normal" or "alert". */
 void applet_item(const char *icon, const char *text, const char *style,
     bool shown);
+/* Ask the dock to replace these keys of the applet's entry in settings.json,
+ * which only the dock writes. values is borrowed. False when nothing was
+ * sent; otherwise settings and saved follow. */
+bool applet_save(tam_jtree *values);
+/* Close the panel as Escape does. */
+void applet_panel_close(void);
+/* A button that calls cb with data, or NULL. */
+atom_widget *applet_button(atom_widget *parent, const char *text, atom_cb cb,
+    void *data);
 /* Run until the dock closes the connection on descriptor fd. Returns the
  * exit status. */
 int applet_run(const struct applet *applet, int fd);

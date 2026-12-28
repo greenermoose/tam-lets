@@ -6,6 +6,7 @@
 #undef NDEBUG
 #include <assert.h>
 
+#include "applet.h"
 #include "text.h"
 
 #include <errno.h>
@@ -24,12 +25,58 @@ struct started {
     size_t length;
 };
 
+/* An applet that saves: refresh counts up in its settings. */
+static int counted;
+
+static void probe_settings(tam_jtree *entry) {
+    counted = tam_jtree_get_int(tam_jtree_object_get(entry, "count"));
+}
+
+static void probe_item(void) {
+    char text[16];
+    snprintf(text, sizeof text, "%d", counted);
+    applet_item("", text, "normal", true);
+}
+
+static void probe_saved(bool ok) {
+    applet_item("", ok ? "saved" : "refused", "normal", true);
+}
+
+static void probe_refresh(const char *name) {
+    (void)name;
+    tam_jtree *values = tam_jtree_new_object();
+    tam_jtree_object_add(values, "count", tam_jtree_new_int(counted + 1));
+    assert(applet_save(values));
+    tam_jtree_put(values);
+}
+
+static void probe_stop(void) {
+}
+
+static const struct applet probe = {
+    .name = "probe",
+    .process = "tam-probe",
+    .id = "test.probe",
+    .actions = "refresh",
+    .settings = probe_settings,
+    .saved = probe_saved,
+    .start = probe_item,
+    .stop = probe_stop,
+    .action = probe_refresh,
+};
+
+/* Start one of the program's applets, or the one above without a name. */
 static struct started start(const char *applet) {
     int pair[2];
     assert(socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, pair) == 0);
     const pid_t pid = fork();
     if (pid == 0) {
         dup2(pair[1], STDIN_FILENO);
+        if (applet == NULL) {
+            close(pair[0]);
+            close(pair[1]);
+            _exit(applet_run(&probe, STDIN_FILENO));
+        }
         execl(program, program, applet, (char *)NULL);
         _exit(127);
     }
@@ -75,6 +122,7 @@ int main(int argc, char **argv) {
     unsetenv("XDG_STATE_HOME");
     unsetenv("XDG_CACHE_HOME");
     setenv("TAMLINUX_TIDES_OFFLINE", "1", 1);
+    setenv("TAMLINUX_WEATHER_OFFLINE", "1", 1);
     setenv("WAYLAND_DISPLAY", "no-such-display", 1);
 
     struct started tides = start("tides");
@@ -93,6 +141,30 @@ int main(int argc, char **argv) {
     say(&tides, "later-message\tanything=1\nclick\tbutton=middle\n");
     assert(hear(&tides, "done\n"));
     assert(ended(&tides) == 0);
+
+    /* Settings come with hello and when they change; only the dock saves. */
+    struct started saver = start(NULL);
+    say(&saver, "hello\tversion=1\tid=test.probe\tsettings={\"count\":4}\n");
+    assert(hear(&saver, "ready\tversion=1\tactions=refresh\n"));
+    assert(hear(&saver, "\ttext=4\t"));
+    say(&saver, "action\tname=refresh\n");
+    assert(hear(&saver, "save\tjson={\"count\":5}\n"));
+    say(&saver, "settings\tjson={\"count\":5}\nsaved\tok=1\n");
+    assert(hear(&saver, "\ttext=saved\t"));
+    say(&saver, "action\tname=refresh\n");
+    assert(hear(&saver, "save\tjson={\"count\":6}\n"));
+    say(&saver, "saved\tok=0\n");
+    assert(hear(&saver, "\ttext=refused\t"));
+    assert(ended(&saver) == 0);
+
+    /* Weather, with settings and without. */
+    struct started weather = start("weather");
+    say(&weather, "hello\tversion=1\tid=fred.weather\tsettings={\"unit\":\"metric\"}\n");
+    assert(hear(&weather, "ready\tversion=1\tactions=refresh\n"));
+    assert(hear(&weather, "\tstyle=normal\tshown=1\n"));
+    say(&weather, "settings\tjson={}\nsettings\tjson=nonsense\naction\tname=refresh\n");
+    assert(hear(&weather, "done\n"));
+    assert(ended(&weather) == 0);
 
     /* A dock with another version, and one that breaks the rules. */
     struct started other = start("tides");

@@ -10,7 +10,7 @@
 
 #include <tam.h>
 
-static const struct applet *const applets[] = {&tides_applet};
+static const struct applet *const applets[] = {&tides_applet, &weather_applet};
 
 static int usage(FILE *out) {
     fputs("usage: tam-lets APPLET | --version | --help\n"

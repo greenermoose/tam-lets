@@ -78,62 +78,6 @@ static void render_panel(void);
 static void reload_location(void);
 static void tick(void);
 
-/* JSON helpers. */
-
-static tam_jtree *key(tam_jtree *object, const char *name)
-{
-    tam_jtree *value = NULL;
-    tam_jtree_object_get_ex(object, name, &value);
-    return value;
-}
-
-static tam_jtree *at(tam_jtree *array, size_t i)
-{
-    return tam_jtree_is_type(array, TAM_JTREE_ARRAY) ?
-        tam_jtree_array_get_idx(array, i) : NULL;
-}
-
-static size_t count(tam_jtree *array, size_t limit)
-{
-    return tam_jtree_is_type(array, TAM_JTREE_ARRAY) ?
-        MIN(tam_jtree_array_length(array), limit) : 0;
-}
-
-static const char *str(tam_jtree *value)
-{
-    return tam_jtree_is_type(value, TAM_JTREE_STRING) ? tam_jtree_get_string(value) : "";
-}
-
-static double number(tam_jtree *value)
-{
-    if (tam_jtree_is_type(value, TAM_JTREE_DOUBLE) ||
-        tam_jtree_is_type(value, TAM_JTREE_INT))
-        return tam_jtree_get_double(value);
-    const char *s = str(value);
-    char *end;
-    double result = strtod(s, &end);
-    return end != s && !*end ? result : NAN;
-}
-
-static bool coordinates(double lat, double lon)
-{
-    return fabs(lat) <= 90 && fabs(lon) <= 180;
-}
-
-static char *coordinate_text(double lat, double lon)
-{
-    char a[32], b[32];
-    snprintf(a, sizeof(a), "%.8f", lat == 0 ? 0 : lat);
-    snprintf(b, sizeof(b), "%.8f", lon == 0 ? 0 : lon);
-    char *parts[] = {a, b};
-    for (size_t i = 0; i < TAM_ARRAY_LEN(parts); i++) {
-        char *end = parts[i] + strlen(parts[i]) - 1;
-        while (*end == '0') *end-- = '\0';
-        if (*end == '.') *end = '\0';
-    }
-    return format("%s,%s", a, b);
-}
-
 /* The model. Times are seconds since the epoch; heights are metres. */
 
 /* Open-Meteo gives wall-clock times at the place; utc_offset_seconds turns
@@ -868,14 +812,6 @@ static bool follow_weather(void)
 
 /* The panel. */
 
-static atom_widget *button(atom_widget *parent, const char *text, atom_cb cb, void *arg)
-{
-    atom_widget *w = atom_button_add(parent, text);
-    if (w && atom_on(w, ATOM_CLICKED, cb, arg) == 0) return w;
-    atom_del(w);
-    return NULL;
-}
-
 static int64_t window_start(int64_t now)
 {
     return now - BEFORE;
@@ -1207,7 +1143,7 @@ static void add_choice(size_t n, const char *name, const char *region, double la
     choices[n] = (struct place){plain(name, TEXT_LIMIT), plain(region, TEXT_LIMIT), lat, lon, false, true};
     OWNED char *title = *choices[n].region ?
         format("%s, %s", choices[n].name, choices[n].region) : strdup(choices[n].name);
-    button(page->choices, title, save_choice, &choices[n]);
+    applet_button(page->choices, title, save_choice, &choices[n]);
 }
 
 static void search_results(tam_jtree *response)
@@ -1257,17 +1193,11 @@ static void search(atom_widget *widget, void *arg)
         atom_label_text_set(page->editor_status, "Enter a beach, harbor or town, or coordinates");
         return;
     }
-    char *comma = strchr(text, ',');
-    if (comma && !strchr(comma + 1, ',')) {
-        OWNED char *first = strndup(text, (size_t)(comma - text));
-        OWNED char *a = plain(first, TEXT_LIMIT), *b = plain(comma + 1, TEXT_LIMIT);
-        char *lat_end, *lon_end;
-        double lat = strtod(a, &lat_end), lon = strtod(b, &lon_end);
-        if (lat_end != a && lon_end != b && !*lat_end && !*lon_end && coordinates(lat, lon)) {
-            add_choice(0, "Pinned location", "", lat, lon);
-            atom_label_text_set(page->editor_status, "Choose Pinned location to save these coordinates");
-            return;
-        }
+    double lat, lon;
+    if (read_coordinates(text, &lat, &lon)) {
+        add_choice(0, "Pinned location", "", lat, lon);
+        atom_label_text_set(page->editor_status, "Choose Pinned location to save these coordinates");
+        return;
     }
     OWNED char *encoded = url_escape(text, "");
     OWNED char *url = format("https://geocoding-api.open-meteo.com/v1/search"
@@ -1353,10 +1283,10 @@ static bool build(atom_widget *parent)
     atom_label_wrap_set(page->title, true);
     atom_widget *actions = atom_box_add(root, ATOM_HORIZONTAL);
     atom_box_padding_set(actions, 0);
-    page->edit = button(actions, "Location", show_editor, NULL);
-    page->units = button(actions, "Units: meters", units_button, NULL);
-    button(actions, "Refresh", refresh_button, NULL);
-    button(actions, "Notify", notice_button, NULL);
+    page->edit = applet_button(actions, "Location", show_editor, NULL);
+    page->units = applet_button(actions, "Units: meters", units_button, NULL);
+    applet_button(actions, "Refresh", refresh_button, NULL);
+    applet_button(actions, "Notify", notice_button, NULL);
     page->editor = atom_box_add(root, ATOM_VERTICAL);
     atom_box_padding_set(page->editor, 0);
     page->entry = atom_entry_add(page->editor);
@@ -1367,9 +1297,9 @@ static bool build(atom_widget *parent)
     atom_box_padding_set(page->choices, 0);
     atom_widget *edit_actions = atom_box_add(page->editor, ATOM_HORIZONTAL);
     atom_box_padding_set(edit_actions, 0);
-    button(edit_actions, "Search", search, NULL);
-    button(edit_actions, "Follow weather", follow_button, NULL);
-    button(edit_actions, "Cancel", hide_editor, NULL);
+    applet_button(edit_actions, "Search", search, NULL);
+    applet_button(edit_actions, "Follow weather", follow_button, NULL);
+    applet_button(edit_actions, "Cancel", hide_editor, NULL);
     atom_on(page->entry, ATOM_CHANGED, search_changed, NULL);
     atom_on(page->entry, ATOM_ACTIVATED, search, NULL);
     atom_visible_set(page->editor, false);
@@ -1399,15 +1329,6 @@ static void click(bool middle)
     else notify();
 }
 
-/* The folder has to exist to be watched. */
-static void watch(const char *folder, const char *path)
-{
-    if (!folder || !path || !tam_fs_mkdir_p(folder, 0700) ||
-        tam_watch_add_file(watcher, path, location_changed, NULL) < 0)
-        fprintf(stderr, "tam-tides: cannot watch %s: %s\n", path ? path : "a location file",
-            strerror(errno));
-}
-
 static void start_tides(void)
 {
     const char *setting = getenv("TAMLINUX_TIDES_OFFLINE");
@@ -1422,9 +1343,9 @@ static void start_tides(void)
     OWNED char *settings = tam_xdg_path(TAM_XDG_STATE, "settings", NULL, false);
     OWNED char *report_path = weather_cache ? tam_path_join(weather_cache, WEATHER_CACHE) : NULL;
     watcher = tam_watch_new(atom_main_loop(), 0);
-    watch(settings, tides_path);
-    watch(settings, weather_path);
-    watch(weather_cache, report_path);
+    forecast_watch(watcher, settings, tides_path, location_changed);
+    forecast_watch(watcher, settings, weather_path, location_changed);
+    forecast_watch(watcher, weather_cache, report_path, location_changed);
     reload_location();
     applet_item(WAVE, "", "normal", true);
 }
