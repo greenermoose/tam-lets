@@ -127,15 +127,24 @@ local function json_decode(s)
   local parse_value
   local function err(m) return nil, m .. " at " .. pos end
   local function ws()
-    while pos <= len do local c = s:sub(pos, pos); if c == " " or c == "\t" or c == "\n" or c == "\r" then pos = pos + 1 else break end end
+    pos = s:find("[^ \t\n\r]", pos) or len + 1
   end
   local function parse_string()
+    -- Take whole runs up to the next quote or backslash: session logs hold
+    -- strings of many kilobytes, and one character at a time is too slow.
     pos = pos + 1
+    local stop = s:find('["\\]', pos)
+    if stop and s:byte(stop) == 34 then
+      local text = s:sub(pos, stop - 1)
+      pos = stop + 1
+      return text
+    end
     local out = {}
-    while pos <= len do
-      local c = s:sub(pos, pos)
-      if c == '"' then pos = pos + 1; return table.concat(out) end
-      if c == "\\" then
+    while stop do
+      if stop > pos then out[#out + 1] = s:sub(pos, stop - 1); pos = stop end
+      if s:byte(pos) == 34 then
+        pos = pos + 1; return table.concat(out)
+      else
         local e = s:sub(pos + 1, pos + 1)
         if e == '"' then out[#out + 1] = '"'; pos = pos + 2
         elseif e == "\\" then out[#out + 1] = "\\"; pos = pos + 2
@@ -161,7 +170,8 @@ local function json_decode(s)
           elseif cp < 0x10000 then out[#out + 1] = string.char(224 + math.floor(cp / 4096), 128 + math.floor(cp / 64) % 64, 128 + cp % 64)
           else out[#out + 1] = string.char(240 + math.floor(cp / 262144), 128 + math.floor(cp / 4096) % 64, 128 + math.floor(cp / 64) % 64, 128 + cp % 64) end
         else return nil, "bad escape" end
-      else out[#out + 1] = c; pos = pos + 1 end
+      end
+      stop = s:find('["\\]', pos)
     end
     return nil, "unterminated string"
   end
@@ -704,15 +714,16 @@ local function new_aggregates()
     total_sessions = {}, seen_pi_messages = {},
   }
   for _, day in ipairs(recent_dates) do agg.recent[day] = obj({ date = day, messageCount = 0 }) end
-  function agg.add_usage(day, session_key, model, input_tokens, output_tokens, cache_read, cache_write)
+  function agg.add_usage(day, session_key, model, input_tokens, output_tokens, cache_read, cache_write, prompts)
+    prompts = prompts or 1
     local total = input_tokens + output_tokens + cache_read + cache_write
-    agg.total_prompts = agg.total_prompts + 1
+    agg.total_prompts = agg.total_prompts + prompts
     agg.total_sessions[session_key] = true
     agg.active_days[day] = true
     bucket_add(agg.model_usage, model, input_tokens, output_tokens, cache_read, cache_write)
     if agg.recent[day] then agg.recent[day].messageCount = agg.recent[day].messageCount + total end
     if day == agg.today then
-      agg.today_prompts = agg.today_prompts + 1
+      agg.today_prompts = agg.today_prompts + prompts
       agg.today_sessions[session_key] = true
       agg.today_total_tokens = agg.today_total_tokens + total
       agg.today_tokens_by_model[model] = (agg.today_tokens_by_model[model] or 0) + total
@@ -819,50 +830,129 @@ end
 local function codex_home()
   return os.getenv("CODEX_HOME") or join(home_dir(), ".codex")
 end
+-- Codex only appends to a session file, and the files of a month hold
+-- hundreds of megabytes. So the token counts of each file are kept with the
+-- place reading stopped, and a scan reads only what was added since.
+local FILES_SCHEMA = 1
+
+-- Days are local dates, so counts kept under another time zone do not apply.
+local function files_zone() return os.date("%z") .. " " .. (os.getenv("TZ") or "") end
+
+local function load_file_counts(path)
+  local f = io.open(path, "rb"); if not f then return {} end
+  local data = f:read("*a") or ""; f:close()
+  local kept = json_decode(data)
+  if type(kept) ~= "table" or not is_obj(kept) or kept.schemaVersion ~= FILES_SCHEMA
+    or kept.zone ~= files_zone() or not is_obj(kept.files) then return {} end
+  return kept.files
+end
+
+local function file_state(path)
+  local st = ffi.new("struct stat")
+  if C.lstat(path, st) ~= 0 then return nil end
+  return { size = tonumber(st.st_size), mtime = tonumber(st.st_mtime),
+    nsec = tonumber(st.st_mtimensec), inode = tostring(tonumber(st.st_ino)) }
+end
+
+local function count_codex_line(kept, raw, mtime)
+  local entry = json_decode(raw)
+  if type(entry) ~= "table" or not is_obj(entry) then return entry ~= nil end
+  if entry.type == "turn_context" then
+    local payload = (type(entry.payload) == "table" and not is_null(entry.payload)) and entry.payload or obj({})
+    kept.model = model_name(payload.model or payload.model_slug or kept.model)
+    return true
+  end
+  local payload = entry.payload
+  if payload == nil or is_null(payload) then payload = entry end
+  if entry.type == "response_item" and type(payload) == "table" and not is_null(payload) then
+    if type(payload.payload) == "table" and not is_null(payload.payload) then payload = payload.payload end
+  end
+  if type(payload) ~= "table" or is_null(payload) or payload.type ~= "token_count" then return true end
+  local info = (type(payload.info) == "table" and not is_null(payload.info)) and payload.info or obj({})
+  local usage = (type(info.last_token_usage) == "table" and not is_null(info.last_token_usage)) and info.last_token_usage or obj({})
+  local cache_read = codex_number(usage.cached_input_tokens)
+  local cache_write = codex_number(usage.cache_write_input_tokens)
+  local input_tokens = math.max(0, codex_number(usage.input_tokens) - cache_read - cache_write)
+  local output_tokens = codex_number(usage.output_tokens)
+  if input_tokens ~= 0 or output_tokens ~= 0 or cache_read ~= 0 or cache_write ~= 0 then
+    local day = local_day(entry.timestamp or mtime)
+    local models = kept.days[day]
+    if not models then models = obj({}); kept.days[day] = models end
+    local sum = models[kept.model] or { 0, 0, 0, 0, 0 }
+    models[kept.model] = { sum[1] + 1, sum[2] + input_tokens, sum[3] + output_tokens,
+      sum[4] + cache_read, sum[5] + cache_write }
+  end
+  return true
+end
+
+-- Read a session file from kept.offset. Only the two kinds of line that
+-- matter are decoded; quotes inside a message are escaped, so its text does
+-- not match.
+local function read_codex_file(path, kept, mtime)
+  local f = io.open(path, "rb"); if not f then return false end
+  if kept.offset > 0 then f:seek("set", kept.offset) end
+  for raw in f:lines("L") do
+    local whole = raw:byte(-1) == 10
+    local wanted = (raw:find("token_count", 1, true) and raw:find('"type"%s*:%s*"token_count"'))
+      or (raw:find("turn_context", 1, true) and raw:find('"type"%s*:%s*"turn_context"'))
+    local counted = wanted and count_codex_line(kept, raw, mtime)
+    -- Codex may still be writing the last line: read it again next time.
+    if not whole and not counted then break end
+    kept.offset = kept.offset + #raw
+  end
+  f:close()
+  return true
+end
+
 function M.scan_native_codex_sessions(agg)
   agg = agg or new_aggregates()
   local home = codex_home()
   local cutoff = os.time() - 30 * 86400
-  local files = {}
+  local counts_path = M.scan_files_path()
+  local before, after, changed = load_file_counts(counts_path), obj({}), false
   for _, root in ipairs({ join(home, "sessions"), join(home, "archived_sessions") }) do
-    if isdir(root) then
-      for _, path in ipairs(find_files(root, "*.jsonl")) do
-        local mt = stat_mtime_size(path)
-        if mt and mt >= cutoff then files[#files + 1] = { path = path, mtime = mt } end
-      end
-    end
-  end
-  for _, item in ipairs(files) do
-    local current_model = "codex"
-    for _, raw in ipairs(read_file_lines(item.path)) do
-      local entry = json_decode(raw)
-      if type(entry) == "table" and is_obj(entry) then
-        if entry.type == "turn_context" then
-          local payload = (type(entry.payload) == "table" and not is_null(entry.payload)) and entry.payload or obj({})
-          current_model = model_name(payload.model or payload.model_slug or current_model)
+    for _, path in ipairs(find_files(root, "*.jsonl")) do
+      local now = file_state(path)
+      if now and now.mtime >= cutoff then
+        local kept = before[path]
+        local same = is_obj(kept) and is_obj(kept.days) and type(kept.offset) == "number"
+          and type(kept.size) == "number" and kept.inode == now.inode
+        if same and kept.size == now.size and kept.mtime == now.mtime and kept.nsec == now.nsec then
+          after[path] = kept
         else
-          local payload = entry.payload
-          if payload == nil or is_null(payload) then payload = entry end
-          if entry.type == "response_item" and type(payload) == "table" and not is_null(payload) then
-            if type(payload.payload) == "table" and not is_null(payload.payload) then payload = payload.payload end
+          -- A file that grew is read on from the kept place; any other from the start.
+          if not same or now.size <= kept.size then
+            kept = obj({ offset = 0, model = "codex", days = obj({}) })
           end
-          if type(payload) == "table" and not is_null(payload) and payload.type == "token_count" then
-            local info = (type(payload.info) == "table" and not is_null(payload.info)) and payload.info or obj({})
-            local usage = (type(info.last_token_usage) == "table" and not is_null(info.last_token_usage)) and info.last_token_usage or obj({})
-            local cache_read = codex_number(usage.cached_input_tokens)
-            local cache_write = codex_number(usage.cache_write_input_tokens)
-            local input_tokens = math.max(0, codex_number(usage.input_tokens) - cache_read - cache_write)
-            local output_tokens = codex_number(usage.output_tokens)
-            if input_tokens ~= 0 or output_tokens ~= 0 or cache_read ~= 0 or cache_write ~= 0 then
-              local day = local_day(entry.timestamp or item.mtime)
-              agg.add_usage(day, item.path, current_model, input_tokens, output_tokens, cache_read, cache_write)
-            end
+          if read_codex_file(path, kept, now.mtime) then
+            kept.size, kept.mtime, kept.nsec, kept.inode = now.size, now.mtime, now.nsec, now.inode
+            after[path] = kept
           end
+          changed = true
         end
       end
     end
   end
+  for path in pairs(before) do changed = changed or after[path] == nil end
+  for path, kept in pairs(after) do
+    for day, models in pairs(kept.days) do
+      for model, sum in pairs(models) do
+        agg.add_usage(day, path, model, sum[2], sum[3], sum[4], sum[5], sum[1])
+      end
+    end
+  end
+  if changed then
+    local ok, why = pcall(write_json_file, counts_path,
+      obj({ schemaVersion = FILES_SCHEMA, zone = files_zone(), files = after }))
+    if not ok then
+      io.stderr:write(string.format("tam-agent-usage-codex: could not keep file counts (%s)\n", tostring(why)))
+    end
+  end
   return agg
+end
+
+function M.scan_files_path()
+  return join(cache_root(), "codex-files-" .. sha1_hex(home_dir() .. "\n" .. codex_home()):sub(1, 16) .. ".json")
 end
 
 function M.scan_cache_paths()

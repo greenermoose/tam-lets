@@ -126,15 +126,24 @@ local function json_decode(s)
   local parse_value
   local function err(m) return nil, m .. " at " .. pos end
   local function ws()
-    while pos <= len do local c = s:sub(pos, pos); if c == " " or c == "\t" or c == "\n" or c == "\r" then pos = pos + 1 else break end end
+    pos = s:find("[^ \t\n\r]", pos) or len + 1
   end
   local function parse_string()
+    -- Take whole runs up to the next quote or backslash: session logs hold
+    -- strings of many kilobytes, and one character at a time is too slow.
     pos = pos + 1
+    local stop = s:find('["\\]', pos)
+    if stop and s:byte(stop) == 34 then
+      local text = s:sub(pos, stop - 1)
+      pos = stop + 1
+      return text
+    end
     local out = {}
-    while pos <= len do
-      local c = s:sub(pos, pos)
-      if c == '"' then pos = pos + 1; return table.concat(out) end
-      if c == "\\" then
+    while stop do
+      if stop > pos then out[#out + 1] = s:sub(pos, stop - 1); pos = stop end
+      if s:byte(pos) == 34 then
+        pos = pos + 1; return table.concat(out)
+      else
         local e = s:sub(pos + 1, pos + 1)
         if e == '"' then out[#out + 1] = '"'; pos = pos + 2
         elseif e == "\\" then out[#out + 1] = "\\"; pos = pos + 2
@@ -160,7 +169,8 @@ local function json_decode(s)
           elseif cp < 0x10000 then out[#out + 1] = string.char(224 + math.floor(cp / 4096), 128 + math.floor(cp / 64) % 64, 128 + cp % 64)
           else out[#out + 1] = string.char(240 + math.floor(cp / 262144), 128 + math.floor(cp / 4096) % 64, 128 + math.floor(cp / 64) % 64, 128 + cp % 64) end
         else return nil, "bad escape" end
-      else out[#out + 1] = c; pos = pos + 1 end
+      end
+      stop = s:find('["\\]', pos)
     end
     return nil, "unterminated string"
   end
