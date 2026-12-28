@@ -1,0 +1,27 @@
+W9 SHARE FIVE USAGE COLLECTORS' HELPERS
+
+Date: 2026-12-28
+AI harness: Codex 0.180.0
+AI model: gpt-6.3-astra
+
+GUIDANCE
+
+  Fred (excerpt): "Consider how to prune unnecessary files from Tamlinux
+  0.9.3. My goal is for Tamlinux 0.9.3 to be smaller in terms of total GB
+  of code than Tamliux 0.9.2, but be more reliable and more functional."
+  Fred: "Implement the plan."
+
+DONE
+
+  One file supplies JSON, clocks, cache and process helpers. Each load
+  gets a fresh table. Dropped the unused monitor backend. The full suite
+  passed and all five staged commands printed help outside their folder.
+
+FAILED
+
+  The first sandboxed applet socket test failed. The suite passed with
+  local socket access.
+
+HANDOFF
+
+  Keep collector.lua with the bin directory on every installation.

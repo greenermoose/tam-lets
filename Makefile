@@ -142,6 +142,7 @@ _install-monitor:
 _install-agents:
 	mkdir -p "$(DESTDIR)$(PREFIX)/$(AGENT_DIR)/bin"
 	install -m755 $(AGENT_BINS) "$(DESTDIR)$(PREFIX)/$(AGENT_DIR)/bin"
+	install -m644 src/plugins/fred.agents/collector.lua "$(DESTDIR)$(PREFIX)/$(AGENT_DIR)"
 	install -m644 src/plugins/fred.agents/LICENSE "$(DESTDIR)$(PREFIX)/$(AGENT_DIR)"
 
 uninstall:
