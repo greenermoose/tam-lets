@@ -40,7 +40,8 @@ T("scan projects counts today usage and dedupes messages", function()
     H.json_encode(M.obj({ type = "user", message = M.obj({ usage = M.obj(u) }) })),
     "not json",
   }, "\n") .. "\n")
-  local stats = M.scan_projects(tmp .. "/projects")
+  local stats
+  with_env({ XDG_CACHE_HOME = tmp .. "/cache" }, function() stats = M.scan_projects(tmp .. "/projects") end)
   H.eq(stats.totalPrompts, 2)
   H.eq(stats.todayPrompts, 2)
   H.eq(stats.todaySessions, 1)

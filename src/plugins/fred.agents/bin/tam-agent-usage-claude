@@ -729,6 +729,99 @@ local function claude_number(value)
 end
 M._number = claude_number
 
+-- Reading every session at each refresh costs seconds of CPU. So what was
+-- counted in each file is kept, and only a new or changed file is read.
+local KEPT_SCHEMA = 1
+
+local function session_files(paths)
+  local files = {}
+  for _, path in ipairs(paths) do
+    local st = ffi.new("struct stat")
+    if C.lstat(path, st) == 0 then
+      local size, mtime = tonumber(st.st_size), tonumber(st.st_mtime)
+      files[#files + 1] = { path = path, size = size, mtime = mtime,
+        state = string.format("%d:%d:%d.%d", tonumber(st.st_ino), size, mtime, tonumber(st.st_mtimensec)) }
+    end
+  end
+  return files
+end
+
+-- The counts of each file, by path. count(path, mtime) reads one file and
+-- returns an object. Days are local dates, so a new time zone counts afresh.
+local function kept_counts(store, files, count)
+  local zone = os.date("%z") .. " " .. (os.getenv("TZ") or "")
+  local before, after, counts, changed = {}, obj({}), {}, false
+  local f = io.open(store, "rb")
+  if f then
+    local kept = json_decode(f:read("*a") or ""); f:close()
+    if is_obj(kept) and kept.schemaVersion == KEPT_SCHEMA and kept.zone == zone and is_obj(kept.files) then
+      before = kept.files
+    end
+  end
+  for _, file in ipairs(files) do
+    local kept = before[file.path]
+    if not (is_obj(kept) and kept.state == file.state and is_obj(kept.counts)) then
+      kept = obj({ state = file.state, counts = count(file.path, file.mtime) })
+      changed = true
+    end
+    after[file.path], counts[file.path] = kept, kept.counts
+  end
+  for path in pairs(before) do changed = changed or after[path] == nil end
+  if changed then
+    local ok, why = pcall(write_json_file, store, obj({ schemaVersion = KEPT_SCHEMA, zone = zone, files = after }))
+    if not ok then
+      io.stderr:write(string.format("tam-agent-usage-%s: could not keep file counts (%s)\n", M.AGENT_ID, tostring(why)))
+    end
+  end
+  return counts
+end
+
+-- One line for each message of a transcript: key, day, model, session and
+-- the four token counts. Resumed sessions repeat messages of other files, so
+-- the key stays with the counts.
+local function count_transcript(path)
+  local out, seen, line_number = {}, {}, 0
+  local function field(v) return (tostring(v):gsub("%c", " ")) end
+  local f = io.open(path, "rb"); if not f then return obj({ messages = "" }) end
+  for line in f:lines() do
+    line_number = line_number + 1
+    if line:find('"usage":', 1, true) then
+      local entry = json_decode(line)
+      if type(entry) == "table" and is_obj(entry) then
+        local message = type(entry.message) == "table" and not is_null(entry.message) and is_obj(entry.message) and entry.message or obj({})
+        if entry.type == "assistant" or message.role == "assistant" then
+          local usage = message.usage
+          if type(usage) ~= "table" or is_null(usage) then usage = entry.usage end
+          if type(usage) == "table" and not is_null(usage) then
+            local message_id = message.id or entry.messageId or ""
+            local key
+            if message_id ~= "" and not is_null(message_id) then key = "m" .. field(message_id)
+            else key = "f" .. field(entry.uuid or entry.requestId or line_number) end
+            if not seen[key] then
+              seen[key] = true
+              local model = tostring(message.model or entry.model or "claude")
+              if model == "" or is_null(message.model) then model = "claude" end
+              out[#out + 1] = string.format("%s\t%s\t%s\t%s\t%d\t%d\t%d\t%d\n", key,
+                local_date_from_timestamp(entry.timestamp or message.timestamp), field(model),
+                field(entry.sessionId or path),
+                usage_token(usage, "input_tokens", "inputTokens"),
+                usage_token(usage, "output_tokens", "outputTokens"),
+                usage_token(usage, "cache_read_input_tokens", "cacheReadInputTokens"),
+                usage_token(usage, "cache_creation_input_tokens", "cacheCreationInputTokens"))
+            end
+          end
+        end
+      end
+    end
+  end
+  f:close()
+  return obj({ messages = table.concat(out) })
+end
+
+function M.scan_files_path(projects_path)
+  return join(cache_root(), "claude-files-" .. sha1_hex(tostring(projects_path)):sub(1, 16) .. ".json")
+end
+
 function M.scan_projects(projects_path)
   local today = today_str()
   local recent_dates = recent_date_strings()
@@ -737,48 +830,29 @@ function M.scan_projects(projects_path)
   local seen, sessions, active_days, today_sessions = {}, {}, {}, {}
   local today_tokens, usage_by_model = obj({}), obj({})
   local prompts, today_prompt_count, today_token_total = 0, 0, 0
-  local files = isdir(projects_path) and find_files(projects_path, "*.jsonl") or {}
-  for _, path in ipairs(files) do
-    local lines = read_file_lines(path)
-    for line_number, line in ipairs(lines) do
-      if line:find('"usage":', 1, true) then
-        local entry = json_decode(line)
-        if type(entry) == "table" and is_obj(entry) then
-          local message = type(entry.message) == "table" and not is_null(entry.message) and is_obj(entry.message) and entry.message or obj({})
-          if entry.type == "assistant" or message.role == "assistant" then
-            local usage = message.usage
-            if type(usage) ~= "table" or is_null(usage) then usage = entry.usage end
-            if type(usage) == "table" and not is_null(usage) then
-              local message_id = message.id or entry.messageId or ""
-              local unique_key
-              if message_id ~= "" and not is_null(message_id) then unique_key = tostring(message_id)
-              else unique_key = string.format("%s:%s", path, tostring(entry.uuid or entry.requestId or line_number)) end
-              if not seen[unique_key] then
-                seen[unique_key] = true
-                local input_tokens = usage_token(usage, "input_tokens", "inputTokens")
-                local output_tokens = usage_token(usage, "output_tokens", "outputTokens")
-                local cache_read = usage_token(usage, "cache_read_input_tokens", "cacheReadInputTokens")
-                local cache_write = usage_token(usage, "cache_creation_input_tokens", "cacheCreationInputTokens")
-                local total = input_tokens + output_tokens + cache_read + cache_write
-                if total > 0 then
-                  local model = tostring(message.model or entry.model or "claude")
-                  if model == "" or is_null(message.model) then model = "claude" end
-                  local day = local_date_from_timestamp(entry.timestamp or message.timestamp)
-                  local session_key = tostring(entry.sessionId or path)
-                  sessions[session_key] = true
-                  active_days[day] = true
-                  prompts = prompts + 1
-                  bucket_add(usage_by_model, model, input_tokens, output_tokens, cache_read, cache_write)
-                  if recent[day] then recent[day].messageCount = recent[day].messageCount + total end
-                  if day == today then
-                    today_prompt_count = today_prompt_count + 1
-                    today_sessions[session_key] = true
-                    today_token_total = today_token_total + total
-                    today_tokens[model] = (today_tokens[model] or 0) + total
-                  end
-                end
-              end
-            end
+  local files = session_files(find_files(projects_path, "*.jsonl"))
+  local counts = kept_counts(M.scan_files_path(projects_path), files, count_transcript)
+  for _, file in ipairs(files) do
+    for id, day, model, session_key, inp, outp, cached, written in
+      tostring(counts[file.path].messages):gmatch("([^\t\n]*)\t([^\t]*)\t([^\t]*)\t([^\t]*)\t(%-?%d+)\t(%-?%d+)\t(%-?%d+)\t(%-?%d+)\n") do
+      -- A key made from a line or request number is only unique in its file.
+      local key = id:byte() == 102 and "f" .. file.path .. ":" .. id or id
+      if not seen[key] then
+        seen[key] = true
+        local input_tokens, output_tokens = tonumber(inp), tonumber(outp)
+        local cache_read, cache_write = tonumber(cached), tonumber(written)
+        local total = input_tokens + output_tokens + cache_read + cache_write
+        if total > 0 then
+          sessions[session_key] = true
+          active_days[day] = true
+          prompts = prompts + 1
+          bucket_add(usage_by_model, model, input_tokens, output_tokens, cache_read, cache_write)
+          if recent[day] then recent[day].messageCount = recent[day].messageCount + total end
+          if day == today then
+            today_prompt_count = today_prompt_count + 1
+            today_sessions[session_key] = true
+            today_token_total = today_token_total + total
+            today_tokens[model] = (today_tokens[model] or 0) + total
           end
         end
       end

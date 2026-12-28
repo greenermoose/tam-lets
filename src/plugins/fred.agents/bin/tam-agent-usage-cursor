@@ -713,14 +713,6 @@ local function parse_cursor_timestamp(text)
 end
 M._parse_timestamp = parse_cursor_timestamp
 
-local function session_day(text, path)
-  local parsed = parse_cursor_timestamp(text)
-  if parsed then return parsed end
-  local mt = stat_mtime_size(path)
-  if mt then return local_day_from_ts(mt) end
-  return today_str()
-end
-
 local function count_text_prompts_in_entry(entry)
   if type(entry) ~= "table" or is_null(entry) then return 0 end
   if entry.type == "turn_ended" then return 0 end
@@ -735,10 +727,12 @@ end
 
 local function transcript_prompt_count(path)
   local count = 0
-  for _, raw in ipairs(read_file_lines(path)) do
+  local f = io.open(path, "rb"); if not f then return 0 end
+  for raw in f:lines() do
     local entry = json_decode(raw)
     if entry ~= nil then count = count + count_text_prompts_in_entry(entry) end
   end
+  f:close()
   return count
 end
 
@@ -750,45 +744,101 @@ local function file_head(path, limit)
   return s
 end
 
-local function list_subdirs(root, pat)
-  local out = {}
-  local f = io.popen("find " .. q(root) .. " -maxdepth " .. tostring(pat.depth) .. " -name " .. q(pat.name) .. " -type " .. pat.type .. " -print 2>/dev/null")
-  for line in f:lines() do out[#out + 1] = line end
-  f:close(); table.sort(out)
-  return out
+-- Reading every session at each refresh costs seconds of CPU. So what was
+-- counted in each file is kept, and only a new or changed file is read.
+local KEPT_SCHEMA = 1
+
+local function session_files(paths)
+  local files = {}
+  for _, path in ipairs(paths) do
+    local st = ffi.new("struct stat")
+    if C.lstat(path, st) == 0 then
+      local size, mtime = tonumber(st.st_size), tonumber(st.st_mtime)
+      files[#files + 1] = { path = path, size = size, mtime = mtime,
+        state = string.format("%d:%d:%d.%d", tonumber(st.st_ino), size, mtime, tonumber(st.st_mtimensec)) }
+    end
+  end
+  return files
 end
 
+-- The counts of each file, by path. count(path, mtime) reads one file and
+-- returns an object. Days are local dates, so a new time zone counts afresh.
+local function kept_counts(store, files, count)
+  local zone = os.date("%z") .. " " .. (os.getenv("TZ") or "")
+  local before, after, counts, changed = {}, obj({}), {}, false
+  local f = io.open(store, "rb")
+  if f then
+    local kept = json_decode(f:read("*a") or ""); f:close()
+    if is_obj(kept) and kept.schemaVersion == KEPT_SCHEMA and kept.zone == zone and is_obj(kept.files) then
+      before = kept.files
+    end
+  end
+  for _, file in ipairs(files) do
+    local kept = before[file.path]
+    if not (is_obj(kept) and kept.state == file.state and is_obj(kept.counts)) then
+      kept = obj({ state = file.state, counts = count(file.path, file.mtime) })
+      changed = true
+    end
+    after[file.path], counts[file.path] = kept, kept.counts
+  end
+  for path in pairs(before) do changed = changed or after[path] == nil end
+  if changed then
+    local ok, why = pcall(write_json_file, store, obj({ schemaVersion = KEPT_SCHEMA, zone = zone, files = after }))
+    if not ok then
+      io.stderr:write(string.format("tam-agent-usage-%s: could not keep file counts (%s)\n", M.AGENT_ID, tostring(why)))
+    end
+  end
+  return counts
+end
+
+local function count_transcript(path)
+  return obj({ prompts = transcript_prompt_count(path), day = parse_cursor_timestamp(file_head(path)) or "" })
+end
+
+function M.scan_files_path()
+  return join(cache_root(), "cursor-files-" .. sha1_hex(join(home_dir(), ".cursor/projects")):sub(1, 16) .. ".json")
+end
+
+-- A session is a folder three levels down that holds transcripts; those of
+-- its subagents are in a folder of their own inside it.
 function M.scan_transcripts()
   local projects = join(home_dir(), ".cursor/projects")
   local prompts_by_day, sessions_by_day = {}, {}
   if not isdir(projects) then return prompts_by_day, sessions_by_day end
-  -- */agent-transcripts/* directories
-  local f = io.popen("find " .. q(projects) .. " -mindepth 3 -maxdepth 3 -type d 2>/dev/null")
-  local dirs = {}
-  for line in f:lines() do dirs[#dirs + 1] = line end
-  f:close(); table.sort(dirs)
-  for _, transcript_dir in ipairs(dirs) do
-    local session_key = basename(transcript_dir)
-    if session_key ~= "subagents" then
-      local top_files = {}
-      local tf = io.popen("find " .. q(transcript_dir) .. " -maxdepth 1 -name '*.jsonl' -type f -print 2>/dev/null")
-      for line in tf:lines() do top_files[#top_files + 1] = line end
-      tf:close(); table.sort(top_files)
-      if #top_files > 0 then
-        local head_parts = {}
-        for _, p in ipairs(top_files) do head_parts[#head_parts + 1] = file_head(p) end
-        local day = session_day(table.concat(head_parts), top_files[1])
-        local prompts = 0
-        for _, p in ipairs(top_files) do prompts = prompts + transcript_prompt_count(p) end
-        local sub_files = {}
-        local sf = io.popen("find " .. q(join(transcript_dir, "subagents")) .. " -maxdepth 1 -name '*.jsonl' -type f -print 2>/dev/null")
-        for line in sf:lines() do sub_files[#sub_files + 1] = line end
-        sf:close(); table.sort(sub_files)
-        for _, p in ipairs(sub_files) do prompts = prompts + transcript_prompt_count(p) end
-        prompts_by_day[day] = (prompts_by_day[day] or 0) + prompts
-        sessions_by_day[day] = sessions_by_day[day] or {}
-        sessions_by_day[day][session_key] = true
+  local wanted, sessions, order = {}, {}, {}
+  for _, path in ipairs(find_files(projects, "*.jsonl")) do
+    local dir = path:sub(#projects + 2):match("^([^/]+/[^/]+/[^/]+)/[^/]+$")
+    local sub_dir = path:sub(#projects + 2):match("^([^/]+/[^/]+/[^/]+)/subagents/[^/]+$")
+    if (dir or sub_dir) and basename(dir or sub_dir) ~= "subagents" then
+      wanted[#wanted + 1] = path
+    end
+  end
+  local files = session_files(wanted)
+  local counts = kept_counts(M.scan_files_path(), files, count_transcript)
+  for _, file in ipairs(files) do
+    local dir, rest = file.path:sub(#projects + 2):match("^([^/]+/[^/]+/[^/]+)/(.+)$")
+    local session = sessions[dir]
+    if not session then
+      session = { prompts = 0, top = {} }
+      sessions[dir] = session; order[#order + 1] = dir
+    end
+    session.prompts = session.prompts + num_value(counts[file.path].prompts)
+    if not rest:find("/", 1, true) then session.top[#session.top + 1] = file end
+  end
+  for _, dir in ipairs(order) do
+    local session = sessions[dir]
+    local first = session.top[1]
+    if first then
+      local day = tostring(counts[first.path].day)
+      if #session.top > 1 then
+        local heads = {}
+        for _, file in ipairs(session.top) do heads[#heads + 1] = file_head(file.path) end
+        day = parse_cursor_timestamp(table.concat(heads)) or ""
       end
+      if day == "" then day = local_day_from_ts(first.mtime) end
+      prompts_by_day[day] = (prompts_by_day[day] or 0) + session.prompts
+      sessions_by_day[day] = sessions_by_day[day] or {}
+      sessions_by_day[day][basename(dir)] = true
     end
   end
   return prompts_by_day, sessions_by_day
