@@ -10,12 +10,13 @@ Follows the tam-idol 1.16.0 standard.
 APPLETS
 
   agents    usage limits and tokens of the AI agents, and a launcher
+  sysinfo   processor, temperatures, memory, disk and devices, with the
+            power profile buttons
   tides     the level of the tide, the next high and low, and a curve of
             24 hours to look along
   weather   current conditions, the next 48 hours and 10 days
 
-  System information, the calendar and the monitor panel follow; see
-  ROADMAP.md.
+  The calendar and the monitor panel follow; see ROADMAP.md.
 
 
 USE
@@ -28,7 +29,8 @@ USE
     tam-lets --version
 
   All applets share this one program file. Each names its process after
-  itself, so a process list shows tam-agents, tam-tides and tam-weather.
+  itself, so a process list shows tam-agents, tam-sysinfo, tam-tides
+  and tam-weather.
 
   The dock's README describes what each applet does and which files it
   keeps. Set TAMLINUX_TIDES_OFFLINE=1 or TAMLINUX_WEATHER_OFFLINE=1 to
@@ -43,15 +45,16 @@ BUILD
   make sanitize   run them with ASan and UBSan
   make install    install to PREFIX, by default ~/.local
 
-  It needs the C library, libtam 0.52.0 and tam-atom 0.6.27 to build.
+  It needs the C library, libdbus, libtam 0.54.0 and tam-atom 0.6.27
+  to build.
   Clones beside this one are used unless LIBTAM_PREFIX and ATOM_PREFIX
   name installed copies. Fetching uses curl. The panel needs tam-pane
-  0.9.8 or later. Tides needs tam-dock 0.4.66 or later, weather 0.4.70
-  and agents 0.4.71. The agents' usage scripts also need bash, jq and
+  0.9.8 or later. Tides needs tam-dock 0.4.66 or later, weather 0.4.70,
+  agents 0.4.71 and system information 0.4.73. The agents' usage scripts also need bash, jq and
   tam-moon.
 
-  playpen/agents, playpen/tides and playpen/weather try them in a window
-  of their own.
+  playpen/agents, playpen/sysinfo, playpen/tides and playpen/weather
+  try them in a window of their own.
 
 
 FILES
@@ -62,6 +65,8 @@ FILES
   src/agents-data.c   usage records and settings
   src/agents-sync.c   records shared with other computers
   src/plugins/        the agents' usage scripts
+  src/sysinfo.c       system information
+  src/sysinfo-data.c  readings of the computer
   src/tides.c         tides
   src/weather.c       weather
   src/forecast-io.c   requests, private caches and reading answers

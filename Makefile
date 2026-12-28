@@ -50,16 +50,16 @@ VERSION := $(shell tr -d '[:space:]' < VERSION)
 CFLAGS ?= -O2 -g
 override CFLAGS += -std=c17 -Wall -Wextra -Wpedantic -Wshadow -Wvla \
 	-D_GNU_SOURCE -DLETS_VERSION='"$(VERSION)"' \
-	-Isrc -I$(ATOM_INCLUDE) -I$(ATOM_DIR)/build/include -I$(LIBTAM_INCLUDE) \
+	-Isrc $(shell pkg-config --cflags dbus-1) -I$(ATOM_INCLUDE) -I$(ATOM_DIR)/build/include -I$(LIBTAM_INCLUDE) \
 	-ffile-prefix-map=$(CURDIR)=. -MMD -MP
 # Leave out what no applet uses.
 override CFLAGS += -ffunction-sections -fdata-sections
-LIBS = $(ATOM_LIBDIR)/libatom.a $(LIBTAM_LIBDIR)/libtam-keymap.a \
+LIBS = $(ATOM_LIBDIR)/libatom.a $(LIBTAM_LIBDIR)/libtam-dbus.a $(LIBTAM_LIBDIR)/libtam-keymap.a \
 	$(LIBTAM_LIBDIR)/libtam.a
-LDLIBS = $(LIBS) -lm -Wl,--gc-sections
+LDLIBS = $(LIBS) $(shell pkg-config --libs dbus-1) -lm -Wl,--gc-sections
 
 OBJS = $(patsubst src/%.c,$(B)/%.o,$(wildcard src/*.c))
-TESTS = $(B)/tests/test_agents $(B)/tests/test_tides $(B)/tests/test_weather $(B)/tests/test_applet
+TESTS = $(B)/tests/test_agents $(B)/tests/test_sysinfo $(B)/tests/test_tides $(B)/tests/test_weather $(B)/tests/test_applet
 
 all:
 	+@$(RUN_SESSION) "tam-lets: all" $(MAKE) --no-print-directory _all
@@ -102,7 +102,7 @@ test:
 _test:
 	@$(RUN_STAGE) "Build tam-lets" $(MAKE) $(PAR) --no-print-directory $(B)/tam-lets
 	@$(RUN_STAGE) "Build unit tests" $(MAKE) $(PAR) --no-print-directory $(TESTS)
-	@$(RUN_EACH) "Unit tests" "$(B)/tests/test_agents" "$(B)/tests/test_tides" "$(B)/tests/test_weather" \
+	@$(RUN_EACH) "Unit tests" "$(B)/tests/test_agents" "$(B)/tests/test_sysinfo" "$(B)/tests/test_tides" "$(B)/tests/test_weather" \
 		"$(B)/tests/test_applet $(B)/tam-lets" \
 		"test \"\$$($(B)/tam-lets --version)\" = 'tam-lets $(VERSION)'"
 	@TAM_STALL_LIMIT=30 $(RUN_EACH) "Collector tests" $(foreach t,$(AGENT_TESTS),"$(LUA) $(TWIG_DIR)/tests/run.lua $(t)")

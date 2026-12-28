@@ -3,9 +3,14 @@ WHATNOW
 What tam-lets is doing now and what comes next. Read this first.
 Revise it at the end of every session (work/README-work).
 
-Updated: 2026-12-28, with W3
+Updated: 2026-12-28, with W4
 
 STATE
+
+  0.2.2 on dev (W4): the system information applet, from tam-dock. Needs
+  tam-dock 0.4.73 and libtam 0.54.0, and now links libdbus. That dock with
+  tam-lets 0.2.1 shows no system information, so install them together.
+  Fred has not tried it. No Tamlinux version includes it yet.
 
   0.2.1 on dev (W3): the Agents applet and its usage scripts, from tam-dock.
   Needs tam-dock 0.4.71 and libtam 0.52.0. A tab that widens the panel draws
@@ -24,8 +29,9 @@ STATE
 
 NEXT
 
-  1. Fred tries weather and agents: playpen/weather and playpen/agents.
-  2. System information (plans/P01-applets.md). The dock's P15
+  1. Fred tries weather, agents and system information:
+     playpen/weather, playpen/agents and playpen/sysinfo.
+  2. The calendar (plans/P01-applets.md). The dock's P15
      says what each needs. A new applet adds its struct applet here, and in
      tam-twig a value in src/applet.h, a row in src/applet.c and a tile in
      src/main.c.

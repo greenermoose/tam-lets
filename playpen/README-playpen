@@ -24,5 +24,6 @@ WHAT GOES HERE
 IN THIS REPOSITORY
 
   agents    the Agents applet in a nested desktop with sample usage
+  sysinfo   the system information applet with a sample computer
   tides     the tides applet in a nested desktop with sample tides
   weather   the weather applet in a nested desktop with sample weather

@@ -1,0 +1,8 @@
+#!/bin/sh
+# Try the system information applet in a nested desktop, with a sample
+# computer. Needs builds of tam-dock (../tam-twig) and tam-pane beside this
+# repository. The power buttons change this computer's real power profile.
+#
+#   playpen/sysinfo [top|bottom]
+cd "$(dirname "$0")/.." || exit
+TAM_LETS=$PWD/build/tam-lets exec ../tam-twig/tests/sysinfo-preview "$@"

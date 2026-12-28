@@ -1,7 +1,7 @@
 # P01: six applets out of the dock
 
-- **Status:** in progress. Fred accepted tides on Tamlinux 0.9.1. Weather and
-  agents are built.
+- **Status:** in progress. Fred accepted tides on Tamlinux 0.9.1. Weather,
+  agents and system information are built.
 - **Versions:** 0.1.0 to 0.3.x
 
 The design, its reasons and the power budget are in `tam-twig`,
@@ -13,7 +13,8 @@ This plan holds the steps in this repository.
 1. **0.1.0, tides.** Create the repository, the connection and the panel.
    Done 2026-12-27.
 2. **0.2.x, weather, agents, then system information.** Weather, with the
-   settings messages, is built in 0.2.0, and agents in 0.2.1 (2026-12-28).
+   settings messages, is built in 0.2.0, agents in 0.2.1 and system
+   information in 0.2.2 (2026-12-28).
 3. **0.3.x, calendar, then monitor.** Measure all six together.
 
 ## Each applet is accepted when
@@ -62,3 +63,16 @@ layout and no requests:
       agents alone                  0.000           0.000
 
 Agents uses 0.23 MB of its own before its panel opens.
+
+## System information, measured
+
+2026-12-28, 45 seconds, three docks at the same time, three times, with a
+layout that holds system information and no requests:
+
+    dock                              CPU ms/s        wakeups/s
+    0.8.12 (0.4.61)                   2.53 to 2.57    7.42 to 7.56
+    0.4.72 with three applets         2.43 to 2.54    7.47 to 7.56
+    0.4.73 with four applets          2.38 to 2.58    7.44 to 7.58
+      system information alone        0.000           0.000
+
+System information uses 0.3 MB of its own before its panel opens.

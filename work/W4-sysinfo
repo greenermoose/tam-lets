@@ -1,0 +1,49 @@
+W4 SYSTEM INFORMATION (0.2.2)
+
+Date: 2026-12-28
+AI harness: Claude Code 2.1.358
+AI model: claude-sonnet-5-6
+Commits: This record accompanies the change.
+
+GUIDANCE
+
+  Fred: "Plan: Do the next work slice of tam-lets. Coordinate with other
+  agents."
+
+  Fred approved the plan: move system information after agents lands, keep
+  one copy of the power profile code for both panels, keep the power panel
+  in the dock, keep every name, and stop if the panel has to behave
+  differently.
+
+DONE
+
+  - src/sysinfo.c and sysinfo-data.c came from tam-dock 0.4.72
+    (sysinfo-widget.c), without GLib. The footer still says fred.sysinfo.
+  - The power profile code went to libtam 0.54.0 (tam_power), which the
+    dock's power panel and this applet both use.
+  - The computer is read, and the power profile watched, only while the
+    panel is open.
+
+CHECKED
+
+  - make test and make sanitize pass.
+  - tam-dock's tests pass: names and tam-shell calls, both edges, Overflow,
+    and a profile changed by one follower showing in another.
+  - Screenshots at both edges, at scale 1.25 and on a 1280x600 display.
+  - Cost and memory: plans/P01-applets.md.
+
+DIFFERENT FROM THE DOCK'S OWN PANEL
+
+  - Opened by tam-shell, the panel looks like the clicked one and ends
+    after its last line. It was a card that ran to the far edge of the
+    display. Weather does the same, which Fred kept for weather.
+    Fred kept it here too (2026-12-28): "Yes, happy for the tam-shell
+    view to end after its last line, as Weather's does."
+  - A loose private cache folder is made private again when the applet
+    saves to it. The dock refused to use it.
+
+NOT DONE
+
+  - Fred has not tried it.
+  - The clicked panel was not compared with the dock's own by screenshot.
+    Both are sized by the same toolkit call.
