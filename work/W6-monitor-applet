@@ -1,0 +1,44 @@
+W6 THE MONITORS APPLET (0.3.1)
+
+Date: 2026-12-28
+AI harness: Claude Code 2.1.358
+AI model: claude-sonnet-5-6
+Commits: This record accompanies the change.
+
+GUIDANCE
+
+  Fred: "Plan: do the next work slice of tam-lets" then "Start the plan".
+
+DONE
+
+  - The Monitors panel and its three helpers moved here from tam-dock.
+    The applet keeps running once its panel has opened, so staged layouts
+    and running helpers survive closing it. Middle click refreshes.
+  - playpen/monitor.
+  - The applet keeps its own two small functions that find the
+    compositor and its commands. They were not moved to libtam.
+
+CHECKED
+
+  - make test and make sanitize, with the helper tests moved from the
+    dock.
+  - The monitor proof of tam-pane 0.9.22 on both edges and from Overflow,
+    with tam-dock 0.4.78.
+  - Screenshots on the top edge beside the dock's popup: the same but for
+    two pixels of width and height.
+
+FAILED
+
+  - The first build closed its panel when the saved layouts list opened
+    (fixed in tam-atom 0.6.29), and Back to Overflow by pointer opened
+    nothing (fixed in tam-dock 0.4.78).
+
+NOT DONE
+
+  - Fred has not tried it.
+  - Keep and Revert were not clicked in a panel; the helper tests cover
+    them. No real layout, power, brightness or text size was changed.
+  - Leaving the panel with the saved layouts list open takes two Escapes
+    or clicks, where the dock's popup took one.
+  - Idle cost and memory of all six were not yet measured when this was
+    committed. They go in plans/P01-applets.md.

@@ -11,13 +11,13 @@ APPLETS
 
   agents    usage limits and tokens of the AI agents, and a launcher
   calendar  the month, the day's events and journal, opened by the clock
+  monitor   display layout, saved layouts, scale, brightness, power and
+            text size
   sysinfo   processor, temperatures, memory, disk and devices, with the
             power profile buttons
   tides     the level of the tide, the next high and low, and a curve of
             24 hours to look along
   weather   current conditions, the next 48 hours and 10 days
-
-  The monitor panel follows; see ROADMAP.md.
 
 
 USE
@@ -31,7 +31,7 @@ USE
 
   All applets share this one program file. Each names its process after
   itself, so a process list shows tam-agents, tam-calendar,
-  tam-sysinfo, tam-tides and tam-weather.
+  tam-monitor, tam-sysinfo, tam-tides and tam-weather.
 
   The calendar has no item of its own. The clock stays in the dock, and
   tam-dock starts the calendar when its panel first opens.
@@ -41,6 +41,8 @@ USE
   stop requests to a server, and TAMLINUX_AGENTS_OFFLINE=1 to stop the
   agents' usage scripts. TAMLINUX_CLOCK_OFFLINE=1 shows the cached
   events and hides editing and the journal.
+  TAMLINUX_MONITOR_OFFLINE=1 stops the monitor applet from starting any
+  program, and TAMLINUX_MONITOR_FIXTURE names a file of sample displays.
 
 
 BUILD
@@ -50,17 +52,17 @@ BUILD
   make sanitize   run them with ASan and UBSan
   make install    install to PREFIX, by default ~/.local
 
-  It needs the C library, libdbus, libtam 0.54.0 and tam-atom 0.6.27
+  It needs the C library, libdbus, libtam 0.54.0 and tam-atom 0.6.29
   to build.
   Clones beside this one are used unless LIBTAM_PREFIX and ATOM_PREFIX
   name installed copies. Fetching uses curl. The panel needs tam-pane
   0.9.8 or later. Tides needs tam-dock 0.4.66 or later, weather 0.4.70,
-  agents 0.4.71, system information 0.4.73 and the calendar 0.4.74. The
+  agents 0.4.71, system information 0.4.73, the calendar 0.4.74 and the monitor 0.4.78. The
   calendar adds and deletes events with the dock's fetcher. The agents' usage scripts also need bash, jq and
   tam-moon.
 
-  playpen/agents, playpen/calendar, playpen/sysinfo, playpen/tides and
-  playpen/weather try them in a window of their own.
+  playpen/agents, playpen/calendar, playpen/monitor, playpen/sysinfo,
+  playpen/tides and playpen/weather try them in a window of their own.
 
 
 FILES
@@ -72,7 +74,9 @@ FILES
   src/agents-sync.c   records shared with other computers
   src/calendar.c      the calendar panel
   src/calendar-data.c dates, the event cache and settings
-  src/plugins/        the agents' usage scripts and the event editor
+  src/plugins/        usage scripts, event editor, monitor helpers
+  src/monitor.c       the Monitors item and panel
+  src/monitor-data.c  layouts, profiles and helper output
   src/sysinfo.c       system information
   src/sysinfo-data.c  readings of the computer
   src/tides.c         tides

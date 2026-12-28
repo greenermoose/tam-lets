@@ -11,7 +11,7 @@
 #include <tam.h>
 
 static const struct applet *const applets[] = {&agents_applet, &calendar_applet,
-    &sysinfo_applet, &tides_applet, &weather_applet};
+    &monitor_applet, &sysinfo_applet, &tides_applet, &weather_applet};
 
 static int usage(FILE *out) {
     fputs("usage: tam-lets APPLET | --version | --help\n"

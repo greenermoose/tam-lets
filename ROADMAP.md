@@ -3,9 +3,9 @@
 `tam-lets` holds the applets of the Tamlinux dock, each in a process of its
 own.
 
-- **Current version:** `0.3.0` (branch `dev`)
+- **Current version:** `0.3.1` (branch `dev`)
 - **Progress:** Phase PH01 in progress: tides, weather, agents and system
-  information and the calendar moved out of `tam-dock`; the monitor is next
+  information, the calendar and the monitor moved out of `tam-dock`
 - **Versioning:** Semantic versioning; a minor version for each step of the
   move, a patch for fixes.
 
@@ -26,7 +26,8 @@ own.
 | **0.2.1** | Agents, with the usage scripts | Built and tested; Fred has not tried it |
 | **0.2.2** | System information | Built and tested; Fred has not tried it |
 | **0.3.0** | Calendar | Built and tested; Fred has not tried it |
-| **0.3.x** | Monitor; all six measured together | Planned |
+| **0.3.1** | Monitor | Built and tested; Fred has not tried it |
+| **0.3.x** | All six measured together | In progress |
 
 ## How a milestone is done
 

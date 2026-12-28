@@ -1,0 +1,34 @@
+#!/bin/sh
+# Try the Monitors applet in a nested desktop, with sample displays. It runs no
+# helper, so no real display changes. Needs builds of tam-dock (../tam-twig)
+# and tam-pane beside this repository. Click the monitor in the bar.
+#
+#   playpen/monitor [top|bottom]
+set -eu
+cd "$(dirname "$0")/.."
+lets=${TAM_LETS:-$PWD/build/tam-lets}
+cd ../tam-twig
+position=${1:-top}
+case "$position" in top|bottom) ;; *) exit 2 ;; esac
+pane=${TAM_PANE:-../tam-pane/build/tam-pane}
+test -x build/tam-dock && test -x "$pane" && test -x "$lets"
+root=$(mktemp -d "${TMPDIR:-/tmp}/tam-lets-monitor.XXXXXX")
+trap 'rm -rf "$root"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
+umask 077
+mkdir -p "$root/bin" "$root/home"
+ln -s "$lets" "$root/bin/tam-lets"
+cat > "$root/displays.json" <<'JSON'
+{"focusedMonitor":"DP-1","displays":[
+{"name":"DP-1","description":"Sample desk display","width":2560,"height":1440,"refreshRate":60,"x":0,"y":0,"scale":1,"transform":0,"enabled":true,"focused":true,"dpmsStatus":true,"brightness":70,"brightnessAvailable":true},
+{"name":"eDP-1","description":"Sample laptop panel","width":1920,"height":1200,"refreshRate":60,"x":2560,"y":0,"scale":1.25,"transform":0,"enabled":true,"dpmsStatus":true,"brightness":40,"brightnessAvailable":true}]}
+JSON
+printf '{"position":"%s","centerAnchor":"fred.monitor","layout":{"center":["fred.monitor"]}}\n' \
+	"$position" > "$root/layout.json"
+export TAMLINUX_MONITOR_OFFLINE=1 TAMLINUX_MONITOR_FIXTURE="$root/displays.json"
+export HOME="$root/home" XDG_CACHE_HOME="$root" XDG_STATE_HOME="$root"
+export XDG_CONFIG_HOME="$root" XDG_DATA_HOME="$root" TAMLINUX_BIN="$root/bin"
+export TAMLINUX_BAR_LAYOUT="$root/layout.json" PATH="$PWD/build:$PATH"
+unset TAMLINUX_OUTPUT TAMLINUX_BAR_EXCLUSIVE TAM_PANE_SOCKET
+WLR_BACKENDS=wayland "$pane" -c preview/tam-pane.lua

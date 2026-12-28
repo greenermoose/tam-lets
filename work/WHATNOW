@@ -3,9 +3,14 @@ WHATNOW
 What tam-lets is doing now and what comes next. Read this first.
 Revise it at the end of every session (work/README-work).
 
-Updated: 2026-12-28, with W5
+Updated: 2026-12-28, with W6
 
 STATE
+
+  0.3.1 on dev (W6): the Monitors applet, from tam-dock. Needs tam-dock
+  0.4.78 and tam-atom 0.6.29. Install them together: that dock with tam-lets
+  0.3.0 has no monitor panel. Fred has not tried it. No Tamlinux version
+  includes it yet.
 
   0.3.0 on dev (W5): the calendar applet, from tam-dock. Needs tam-dock
   0.4.74. Install them together: that dock with tam-lets 0.2.2 has no
@@ -34,10 +39,9 @@ STATE
 
 NEXT
 
-  1. Fred tries the calendar, weather, agents and system information:
-     playpen/calendar, playpen/weather, playpen/agents, playpen/sysinfo.
-  2. The monitor applet (plans/P01-applets.md), then measure all six
-     together.
+  1. Fred tries the monitor, calendar, weather, agents and system
+     information, each with its script in playpen/.
+  2. Measure all six together (plans/P01-applets.md).
   3. Applet panels other than the calendar are darker and have a wider
      margin than the dock's popups. The calendar sets popup_look in its
      struct applet to match; the others can if Fred wants them to.

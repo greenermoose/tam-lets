@@ -1,7 +1,8 @@
 # P01: six applets out of the dock
 
 - **Status:** in progress. Fred accepted tides on Tamlinux 0.9.1. Weather,
-  agents, system information and the calendar are built.
+  agents, system information, the calendar and the monitor are
+  built.
 - **Versions:** 0.1.0 to 0.3.x
 
 The design, its reasons and the power budget are in `tam-twig`,
@@ -16,7 +17,7 @@ This plan holds the steps in this repository.
    settings messages, is built in 0.2.0, agents in 0.2.1 and system
    information in 0.2.2 (2026-12-28).
 3. **0.3.x, calendar, then monitor.** The calendar is built in 0.3.0
-   (2026-12-28). Monitor is next; measure all six together.
+   and the monitor in 0.3.1 (2026-12-28). Then measure all six together.
 
 ## Each applet is accepted when
 
