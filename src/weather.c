@@ -1199,12 +1199,21 @@ static void render_panel(void)
     }
 }
 
+/* "41° Rain", or nothing until there is a report. */
+static char *bar_text(const struct conditions *now)
+{
+    if (!isfinite(now->temp) || fabs(now->temp) >= 1000) return strdup("");
+    OWNED char *degrees = measure(imperial() ? now->temp * 1.8 + 32 : now->temp, "°");
+    return format("%s %s", degrees, now->weather.description);
+}
+
 /* Show what is known now in the bar and the panel. */
 static void publish(void)
 {
     struct conditions today = current();
     free(today.description);
-    applet_item(today.night ? today.weather.night : today.weather.day, "", "normal", true);
+    OWNED char *text = bar_text(&today);
+    applet_item(today.night ? today.weather.night : today.weather.day, text, "normal", true);
     render_panel();
 }
 

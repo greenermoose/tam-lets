@@ -91,6 +91,13 @@ static void noaa_checks(void)
     assert(event_count == 2 && events[0].t == high && events[0].high && !events[1].high);
     assert(fabs(height_at(high) - 2.0) < 1e-9 && fabs(height_at(high + 3 * HOUR) - 1.0) < 1e-9);
     assert(isnan(height_at(high - 60)) && has_heights());
+    /* The bar names the next high tide, never a low one or a past one. */
+    int64_t when;
+    OWNED char *clock = clock_text(high), *wanted = format("High tide %s", clock);
+    OWNED char *before = bar_text(high - 60, &when);
+    assert(!strcmp(before, wanted) && when == high);
+    OWNED char *after = bar_text(high, &when);
+    assert(!*after && !when);
     place.set = true;
     assert(!strcmp(status_text(high + STALE + HOUR - 2 * HOUR), ""));
     OWNED char *origin = origin_text();

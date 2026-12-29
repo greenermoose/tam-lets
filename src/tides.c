@@ -5,8 +5,9 @@
  * Marine model, which cannot follow a tide up a river. It keeps the location
  * file, units and cache it had inside tam-dock.
  *
- * At rest nothing runs. One timer waits for the next request, and the kernel
- * reports a changed location file. */
+ * At rest nothing runs. One timer waits for the next request, another for the
+ * high tide that the bar names, and the kernel reports a changed location
+ * file. */
 #include "applet.h"
 #include "forecast-io.h"
 #include "text.h"
@@ -18,6 +19,7 @@
 #include <stdio.h>
 #include <strings.h>
 #include <sys/stat.h>
+#include <sys/timerfd.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -72,6 +74,7 @@ static struct tide events[EVENT_LIMIT];
 static size_t event_count;
 static int64_t due; /* monotonic ms of the next request, or 0 */
 static int due_timer, minute_timer;
+static int turn_fd = -1; /* fires when the bar's high tide has passed */
 static unsigned retries;
 static bool offline, failed;
 static void render_panel(void);
@@ -356,6 +359,43 @@ static char *clock_text(int64_t t)
     return format("%02d:%02d", local.tm_hour, local.tm_min);
 }
 
+/* "High tide 01:10", or nothing when no high tide is known. */
+static char *bar_text(int64_t now, int64_t *when)
+{
+    *when = 0;
+    for (size_t i = 0; i < event_count && !*when; i++)
+        if (events[i].high && events[i].t > now) *when = events[i].t;
+    if (!*when) return strdup("");
+    OWNED char *clock = clock_text(*when);
+    return format("High tide %s", clock);
+}
+
+/* Tell the dock the next high tide, and wait for it to pass. The wait is on
+ * the wall clock, so it also ends when the computer wakes after that time
+ * or the clock is set. */
+static void publish(void)
+{
+    int64_t when;
+    tzset(); /* the time zone can have changed */
+    OWNED char *text = bar_text(wall_ms() / 1000, &when);
+    applet_item(WAVE, text, "normal", true);
+    if (turn_fd < 0) return;
+    const struct itimerspec next = { .it_value.tv_sec = (time_t)when };
+    if (timerfd_settime(turn_fd, TFD_TIMER_ABSTIME | TFD_TIMER_CANCEL_ON_SET, &next, NULL) != 0 &&
+        errno != ECANCELED)
+        fprintf(stderr, "tam-tides: timer: %s\n", strerror(errno));
+}
+
+static void turn_passed(int fd, unsigned happened, void *data)
+{
+    (void)happened;
+    (void)data;
+    uint64_t times;
+    /* A clock that was set reads as ECANCELED; both mean look again. */
+    if (read(fd, &times, sizeof(times)) < 0 && errno == EAGAIN) return;
+    publish();
+}
+
 static char *place_text(void)
 {
     if (!place.set) return strdup("");
@@ -629,6 +669,7 @@ static void request_finished(tam_jtree *payload)
         retry_later();
     }
     render_panel();
+    publish();
 }
 
 /* Great-circle distance in kilometres. */
@@ -773,6 +814,7 @@ static void reload_location(void)
     }
     tick();
     render_panel();
+    publish();
 }
 
 static void location_changed(int id, unsigned what, void *data)
@@ -1346,14 +1388,24 @@ static void start_tides(void)
     forecast_watch(watcher, settings, tides_path, location_changed);
     forecast_watch(watcher, settings, weather_path, location_changed);
     forecast_watch(watcher, weather_cache, report_path, location_changed);
+    turn_fd = timerfd_create(CLOCK_REALTIME, TFD_NONBLOCK | TFD_CLOEXEC);
+    if (turn_fd >= 0 &&
+        tam_loop_watch(atom_main_loop(), turn_fd, TAM_FD_READ, turn_passed, NULL) != 0) {
+        close(turn_fd);
+        turn_fd = -1;
+    }
     reload_location();
-    applet_item(WAVE, "", "normal", true);
 }
 
 static void stop_tides(void)
 {
     for (int i = 0; i < REQUEST_COUNT; i++) cancel(i);
     set_due(-1);
+    if (turn_fd >= 0) {
+        tam_loop_unwatch(atom_main_loop(), turn_fd);
+        close(turn_fd);
+        turn_fd = -1;
+    }
     CLEAR(&watcher, tam_watch_free);
     clear_report();
     place_clear(&place);

@@ -112,11 +112,23 @@ static const struct provider *selected_provider(size_t *index_out) {
     return providers.len > 0 ? provider_at(index) : NULL;
 }
 
+/* "Claude 68%", how much of its nearest limit the chosen agent has used, or
+ * nothing when it has no limit. */
+static char *bar_text(const struct provider *p) {
+    const struct limit_window *w = binding_window(p);
+    if (w == NULL) {
+        return strdup("");
+    }
+    OWNED char *name = plain(p->name, 48);
+    return format("%s %d%%", name, (int)llround(CLAMP(w->percent, 0.0, 9.99) * 100.0));
+}
+
 /* Tell the dock what the bar shows: nothing until there is an agent. */
 static void publish(void) {
     if (started) {
-        applet_item(AGENTS_GLYPH, "",
-            provider_alarming(selected_provider(NULL)) ? "alert" : "normal",
+        const struct provider *p = selected_provider(NULL);
+        OWNED char *text = bar_text(p);
+        applet_item(AGENTS_GLYPH, text, provider_alarming(p) ? "alert" : "normal",
             providers.len > 0);
     }
 }

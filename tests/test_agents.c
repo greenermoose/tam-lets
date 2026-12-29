@@ -169,6 +169,9 @@ static void test_lifecycle_and_panel(void)
     assert(visible());
     assert(alarming());
     assert(providers.len == 2);
+    OWNED char *claude_text = bar_text(provider_at(0));
+    OWNED char *cursor_text = bar_text(provider_at(1));
+    assert(!strcmp(claude_text, "Claude 92%") && !strcmp(cursor_text, "Cursor 40%"));
 
     /* Disabling claude hides it and switches active provider to cursor. */
     const char *cfg_str = "{\"providers\":{\"claude\":{\"enabled\":false}}}";

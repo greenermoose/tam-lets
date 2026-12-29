@@ -3,9 +3,13 @@ WHATNOW
 What tam-lets is doing now and what comes next. Read this first.
 Revise it at the end of every session (work/README-work).
 
-Updated: 2026-12-28, with W9
+Updated: 2026-12-28, with W10
 
 STATE
+
+  0.4.0 on dev (W10): weather, tides and agents send words with their
+  icon, for the Glance dock in tam-twig. Install the two together.
+  Fred has not tried it.
 
   0.3.4 on dev (W9). Five agent collectors use one collector.lua.
   The applet suite and a temporary installation passed.

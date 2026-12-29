@@ -3,7 +3,7 @@
 `tam-lets` holds the applets of the Tamlinux dock, each in a process of its
 own.
 
-- **Current version:** `0.3.3` (branch `dev`)
+- **Current version:** `0.4.0` (branch `dev`)
 - **Progress:** Phase PH01 in progress: tides, weather, agents and system
   information, the calendar and the monitor moved out of `tam-dock`
 - **Versioning:** Semantic versioning; a minor version for each step of the
@@ -28,6 +28,7 @@ own.
 | **0.3.0** | Calendar | Built and tested; Fred has not tried it |
 | **0.3.1** | Monitor | Built and tested; Fred has not tried it |
 | **0.3.2** | Usage scripts read only new or changed sessions | Built and tested; in use on bosgame since 2026-12-28 |
+| **0.4.0** | Words on the dock for weather, tides and agents | Built and tested; Fred has not tried it |
 | **0.3.x** | All six measured together | In progress |
 
 ## How a milestone is done

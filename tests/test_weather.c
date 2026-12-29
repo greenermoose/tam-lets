@@ -94,6 +94,17 @@ int main(void)
             assert(private_use(c.day) && private_use(c.night));
         }
 
+    /* The bar says the temperature in the chosen unit, or only its icon. */
+    struct conditions rain = { .weather = condition(63, true), .temp = 5 };
+    unit = 1;
+    OWNED char *bar_us = bar_text(&rain);
+    unit = -1;
+    OWNED char *bar_metric = bar_text(&rain);
+    unit = 0;
+    rain.temp = NAN;
+    OWNED char *bar_none = bar_text(&rain);
+    assert(!strcmp(bar_us, "41° Rain") && !strcmp(bar_metric, "5° Rain") && !*bar_none);
+
     reports[FORECAST] = fixture("{\"utc_offset_seconds\":3600,"
         "\"hourly\":{\"time\":[\"2026-01-01T00:00\",\"2026-01-01T02:00\","
         "\"2026-01-01T01:00\",\"2026-01-03T01:00\"],"
