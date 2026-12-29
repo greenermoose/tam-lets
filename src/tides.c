@@ -6,7 +6,7 @@
  * file, units and cache it had inside tam-dock.
  *
  * At rest nothing runs. One timer waits for the next request, another for the
- * high tide that the bar names, and the kernel reports a changed location
+ * next minute to refresh the bar, and the kernel reports a changed location
  * file. */
 #include "applet.h"
 #include "forecast-io.h"
@@ -28,6 +28,11 @@
 #define CACHE_FILE "tides-cache.json"
 #define WEATHER_CACHE "weather-cache.json"
 #define WAVE "\xf3\xb0\x9e\x8d" /* U+F078D, nf-md-waves */
+#define BAR_GAP "\xe2\x80\x8a"  /* U+200A, hair space */
+#define TIDE_RISING  "\xe2\x96\x82" BAR_GAP "\xe2\x96\x85" BAR_GAP "\xe2\x96\x88" /* ▂ ▅ █ */
+#define TIDE_HIGH    "\xe2\x96\x85" BAR_GAP "\xe2\x96\x88" BAR_GAP "\xe2\x96\x85" /* ▅ █ ▅ */
+#define TIDE_FALLING "\xe2\x96\x88" BAR_GAP "\xe2\x96\x85" BAR_GAP "\xe2\x96\x82" /* █ ▅ ▂ */
+#define TIDE_LOW     "\xe2\x96\x85" BAR_GAP "\xe2\x96\x82" BAR_GAP "\xe2\x96\x85" /* ▅ ▂ ▅ */
 #define M_TO_FT 3.280839895
 #define STATION_KM 25.0 /* farther than this, a station is not the place */
 enum { REPORT_LIMIT = 256 * 1024, SEARCH_LIMIT = 64 * 1024, CACHE_LIMIT = 320 * 1024, WEATHER_LIMIT = 1024 * 1024,
@@ -74,7 +79,9 @@ static struct tide events[EVENT_LIMIT];
 static size_t event_count;
 static int64_t due; /* monotonic ms of the next request, or 0 */
 static int due_timer, minute_timer;
-static int turn_fd = -1; /* fires when the bar's high tide has passed */
+static int turn_fd = -1; /* fires at the next wall-clock minute to refresh the bar */
+static const char *last_icon;
+static char *last_text;
 static unsigned retries;
 static bool offline, failed;
 static void render_panel(void);
@@ -359,28 +366,46 @@ static char *clock_text(int64_t t)
     return format("%02d:%02d", local.tm_hour, local.tm_min);
 }
 
-/* "High tide 01:10", or nothing when no high tide is known. */
-static char *bar_text(int64_t now, int64_t *when)
+/* Four equal-quarter phases across each half-cycle between turning points. */
+static const char *bar_icon(int64_t now)
 {
-    *when = 0;
-    for (size_t i = 0; i < event_count && !*when; i++)
-        if (events[i].high && events[i].t > now) *when = events[i].t;
-    if (!*when) return strdup("");
-    OWNED char *clock = clock_text(*when);
-    return format("High tide %s", clock);
+    for (size_t i = 0; i + 1 < event_count; i++) {
+        if (now < events[i].t || now > events[i + 1].t) continue;
+        int64_t span = events[i + 1].t - events[i].t;
+        if (span <= 0) continue;
+        double f = (double)(now - events[i].t) / (double)span;
+        if (f < 0.25) return events[i].high ? TIDE_HIGH : TIDE_LOW;
+        if (f >= 0.75) return events[i + 1].high ? TIDE_HIGH : TIDE_LOW;
+        return events[i + 1].high ? TIDE_RISING : TIDE_FALLING;
+    }
+    return WAVE;
 }
 
-/* Tell the dock the next high tide, and wait for it to pass. The wait is on
- * the wall clock, so it also ends when the computer wakes after that time
- * or the clock is set. */
+/* Current tide height (e.g. "+0.2m"), or nothing when now is not covered. */
+static char *bar_text(int64_t now)
+{
+    return height_text(height_at(now), true, true);
+}
+
+/* Tell the dock the current tide phase icon and height, skipping duplicate
+ * updates, and wait for the next wall-clock minute. The wait is on the wall
+ * clock, so it also ends when the computer wakes or the clock is set. */
 static void publish(void)
 {
-    int64_t when;
     tzset(); /* the time zone can have changed */
-    OWNED char *text = bar_text(wall_ms() / 1000, &when);
-    applet_item(WAVE, text, "normal", true);
+    const int64_t now = wall_ms() / 1000;
+    const char *icon = bar_icon(now);
+    OWNED char *text = bar_text(now);
+    if (text && (!same_text(last_icon, icon) || !same_text(last_text, text))) {
+        applet_item(icon, text, "normal", true);
+        last_icon = icon;
+        free(last_text);
+        last_text = text;
+        text = NULL;
+    }
     if (turn_fd < 0) return;
-    const struct itimerspec next = { .it_value.tv_sec = (time_t)when };
+    const int64_t next_min = (now / 60 + 1) * 60;
+    const struct itimerspec next = { .it_value.tv_sec = (time_t)next_min };
     if (timerfd_settime(turn_fd, TFD_TIMER_ABSTIME | TFD_TIMER_CANCEL_ON_SET, &next, NULL) != 0 &&
         errno != ECANCELED)
         fprintf(stderr, "tam-tides: timer: %s\n", strerror(errno));
@@ -1414,6 +1439,8 @@ static void stop_tides(void)
     CLEAR(&weather_cache, free);
     CLEAR(&station_id, free);
     CLEAR(&station_name, free);
+    last_icon = NULL;
+    CLEAR(&last_text, free);
     source = SOURCE_UNKNOWN;
 }
 

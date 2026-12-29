@@ -92,13 +92,54 @@ static void noaa_checks(void)
     assert(event_count == 2 && events[0].t == high && events[0].high && !events[1].high);
     assert(fabs(height_at(high) - 2.0) < 1e-9 && fabs(height_at(high + 3 * HOUR) - 1.0) < 1e-9);
     assert(isnan(height_at(high - 60)) && has_heights());
-    /* The bar names the next high tide, never a low one or a past one. */
-    int64_t when;
-    OWNED char *clock = clock_text(high), *wanted = format("High tide %s", clock);
-    OWNED char *before = bar_text(high - 60, &when);
-    assert(!strcmp(before, wanted) && when == high);
-    OWNED char *after = bar_text(high, &when);
-    assert(!*after && !when);
+    /* The bar shows a 3-bar phase icon and the current height, or the wave
+     * fallback and empty text outside predicted turning points. */
+    OWNED char *outside_before = bar_text(high - 60);
+    assert(!strcmp(bar_icon(high - 60), WAVE) && !*outside_before);
+    OWNED char *at_high = bar_text(high);
+    assert(!strcmp(bar_icon(high), TIDE_HIGH) && !strcmp(at_high, "+2.0m"));
+    OWNED char *at_mid = bar_text(high + 3 * HOUR);
+    assert(!strcmp(bar_icon(high + 3 * HOUR), TIDE_FALLING) && !strcmp(at_mid, "+1.0m"));
+    tam_jtree_put(payload);
+
+    /* Check all four equal-quarter phases across L -> H -> L and feet units. */
+    const char *cycle = "{\"predictions\":["
+        "{\"t\":\"2026-12-26 01:43\",\"v\":\"0.0\",\"type\":\"L\"},"
+        "{\"t\":\"2026-12-26 07:43\",\"v\":\"2.0\",\"type\":\"H\"},"
+        "{\"t\":\"2026-12-26 13:43\",\"v\":\"-0.2\",\"type\":\"L\"}]}";
+    payload = forecast_parse(cycle, strlen(cycle));
+    assert(valid_payload(payload));
+    int64_t low1, low2;
+    assert(sample_time("2026-12-26T01:43", 0, &low1) &&
+        sample_time("2026-12-26T13:43", 0, &low2));
+    apply_report(payload, high * 1000);
+    OWNED char *t_before = bar_text(low1 - 60);
+    assert(!strcmp(bar_icon(low1 - 60), WAVE) && !*t_before);
+    OWNED char *t_low1 = bar_text(low1);
+    assert(!strcmp(bar_icon(low1), TIDE_LOW) && !strcmp(t_low1, "0.0m"));
+    assert(!strcmp(bar_icon(low1 + 90 * 60 - 1), TIDE_LOW));
+    assert(!strcmp(bar_icon(low1 + 90 * 60), TIDE_RISING));
+    OWNED char *t_rise = bar_text(low1 + 3 * HOUR);
+    assert(!strcmp(bar_icon(low1 + 3 * HOUR), TIDE_RISING) && !strcmp(t_rise, "+1.0m"));
+    assert(!strcmp(bar_icon(low1 + 270 * 60 - 1), TIDE_RISING));
+    assert(!strcmp(bar_icon(low1 + 270 * 60), TIDE_HIGH));
+    OWNED char *t_high = bar_text(high);
+    assert(!strcmp(bar_icon(high), TIDE_HIGH) && !strcmp(t_high, "+2.0m"));
+    assert(!strcmp(bar_icon(high + 90 * 60 - 1), TIDE_HIGH));
+    assert(!strcmp(bar_icon(high + 90 * 60), TIDE_FALLING));
+    OWNED char *t_fall = bar_text(high + 3 * HOUR);
+    assert(!strcmp(bar_icon(high + 3 * HOUR), TIDE_FALLING) && !strcmp(t_fall, "+0.9m"));
+    assert(!strcmp(bar_icon(high + 270 * 60 - 1), TIDE_FALLING));
+    assert(!strcmp(bar_icon(high + 270 * 60), TIDE_LOW));
+    OWNED char *t_low2 = bar_text(low2);
+    assert(!strcmp(bar_icon(low2), TIDE_LOW) && !strcmp(t_low2, "-0.2m"));
+    OWNED char *t_after = bar_text(low2 + 60);
+    assert(!strcmp(bar_icon(low2 + 60), WAVE) && !*t_after);
+    place.feet = true;
+    OWNED char *t_feet = bar_text(high);
+    assert(!strcmp(t_feet, "+6.6ft"));
+    place.feet = false;
+
     place.set = true;
     assert(!strcmp(status_text(high + STALE + HOUR - 2 * HOUR), ""));
     OWNED char *origin = origin_text();
@@ -118,7 +159,7 @@ static void noaa_checks(void)
     source = SOURCE_UNKNOWN;
     set_station("", "");
     load_cache();
-    assert(source == SOURCE_NOAA && !strcmp(station_id, "8417391") && event_count == 2);
+    assert(source == SOURCE_NOAA && !strcmp(station_id, "8417391") && event_count == 3);
     assert(unlink(saved) == 0 && rmdir(native_cache) == 0 && rmdir(dir) == 0);
     clear_report();
     source = SOURCE_UNKNOWN;
@@ -202,6 +243,11 @@ int main(void)
     const struct tide *next[2];
     assert(upcoming(now, next, 2) == 2 && next[0]->t > now && next[1]->t > next[0]->t);
     assert(!strcmp(trend(now), next[0]->high ? "Rising" : "Falling"));
+    const char *model_icon = bar_icon(now);
+    assert(!strcmp(model_icon, TIDE_LOW) || !strcmp(model_icon, TIDE_RISING) ||
+        !strcmp(model_icon, TIDE_HIGH) || !strcmp(model_icon, TIDE_FALLING));
+    OWNED char *model_bar = bar_text(now);
+    assert(*model_bar && model_bar[strlen(model_bar) - 1] == 'm');
     const struct tide *cards[4];
     bool tomorrow;
     assert(four_tides(now, cards, &tomorrow) == 4);
