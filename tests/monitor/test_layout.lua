@@ -205,7 +205,22 @@ T("find tam pane output enforces installed paths", function()
   H.write(staged_helper, "#!/bin/sh\nexit 0\n"); H.chmod("755", staged_helper)
   local saved = LAYOUT._script_path
   LAYOUT._script_path = staged_script
-  with_env({ TAMLINUX_BIN = "" }, function()
+  with_env({ TAMLINUX_BIN = "", HOME = tmp .. "/home" }, function()
+    H.eq(LAYOUT.find_tam_pane_output(), staged_helper)
+  end)
+  -- A copy in ~/.local/bin comes first until it is removed, also in a session
+  -- that names the packaged commands.
+  local mine = tmp .. "/home/.local/bin/tam-pane-output"
+  H.mkdirp(tmp .. "/home/.local/bin")
+  H.write(mine, "#!/bin/sh\nexit 0\n"); H.chmod("755", mine)
+  for _, bin in ipairs({ "", "/usr/bin/tamlinux", "/usr/lib/tamlinux/current/bin" }) do
+    with_env({ TAMLINUX_BIN = bin, HOME = tmp .. "/home" }, function()
+      H.eq(LAYOUT.find_tam_pane_output(), mine)
+      H.eq(LAYOUT.tam_command("tam-pane-output"), mine)
+    end)
+  end
+  os.remove(mine)
+  with_env({ TAMLINUX_BIN = "", HOME = tmp .. "/home" }, function()
     H.eq(LAYOUT.find_tam_pane_output(), staged_helper)
   end)
   LAYOUT._script_path = saved

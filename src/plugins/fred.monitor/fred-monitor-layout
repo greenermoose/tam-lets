@@ -407,13 +407,29 @@ local function script_parents(path)
 end
 local function script_dir_of(path) return dirname(path) end
 
-function M.tam_command(name)
-  local tam_bin = os.getenv("TAMLINUX_BIN") or ""
-  if tam_bin ~= "" then
-    if not isabs(tam_bin) then error("TAMLINUX_BIN must be an absolute path") end
-    return join(tam_bin, name)
+-- The folder a test sets in TAMLINUX_BIN. The packaged commands are no
+-- override: a copy in ~/.local/bin still comes before them.
+local function staged_commands()
+  local dir = os.getenv("TAMLINUX_BIN") or ""
+  if dir == "" or dir == "/usr/bin/tamlinux" or dir:find("/usr/lib/tamlinux/", 1, true) == 1 then
+    return nil
   end
+  if not isabs(dir) then error("TAMLINUX_BIN must be an absolute path") end
+  return dir
+end
+
+-- ~/.local/bin, or nil without a home.
+local function personal_commands()
+  local home = os.getenv("HOME") or ""
+  return isabs(home) and join(join(home, ".local"), "bin") or nil
+end
+
+-- The same order as libtam's tam_command.
+function M.tam_command(name)
+  local staged, personal = staged_commands(), personal_commands()
+  if staged then return join(staged, name) end
   local candidates = {}
+  if personal then candidates[#candidates + 1] = join(personal, name) end
   local here = realpath(arg and arg[0] or "")
   if here ~= "" then
     local parents = script_parents(here) -- [fred.monitor, plugins, tamlinux, share, <prefix>, ...]
@@ -426,16 +442,13 @@ function M.tam_command(name)
   candidates[#candidates + 1] = "/usr/bin/tamlinux/" .. name
   candidates[#candidates + 1] = "/usr/lib/tamlinux/current/bin/" .. name
   candidates[#candidates + 1] = "/usr/bin/" .. name
-  local home = os.getenv("HOME") or ""
-  local local_bin = join(join(join(home, ".local"), "bin"), name)
-  candidates[#candidates + 1] = local_bin
   for _, c in ipairs(candidates) do
     if isfile(c) then
       local f = io.popen("test -x " .. q(c) .. " && echo 1"); local x = f:read("*l"); f:close()
       if x == "1" then return c end
     end
   end
-  return local_bin
+  return name
 end
 
 function M.command_output(argv, timeout)
@@ -751,12 +764,12 @@ local function is_executable_file(p)
 end
 
 function M.find_tam_pane_output()
-  local tam_bin = os.getenv("TAMLINUX_BIN") or ""
+  local staged, personal = staged_commands(), personal_commands()
   local candidates = {}
-  if tam_bin ~= "" then
-    if not isabs(tam_bin) then raise("TAMLINUX_BIN must be an absolute path") end
-    candidates = { join(tam_bin, "tam-pane-output") }
+  if staged then
+    candidates = { join(staged, "tam-pane-output") }
   else
+    if personal then candidates[#candidates + 1] = join(personal, "tam-pane-output") end
     local here = realpath(M._script_path or (arg and arg[0] or ""))
     if here ~= "" then
       local parents = script_parents(here)
@@ -768,8 +781,6 @@ function M.find_tam_pane_output()
     end
     candidates[#candidates + 1] = "/usr/bin/tamlinux/tam-pane-output"
     candidates[#candidates + 1] = "/usr/lib/tamlinux/current/bin/tam-pane-output"
-    local home = os.getenv("HOME") or ""
-    if isabs(home) then candidates[#candidates + 1] = join(join(join(home, ".local"), "bin"), "tam-pane-output") end
   end
   for _, c in ipairs(candidates) do if is_executable_file(c) then return c end end
   raise("tam-pane-output helper unavailable")
@@ -1247,9 +1258,11 @@ function M.spawn_guard(token)
     local v = os.getenv(k)
     if v ~= nil and v ~= "" then env[#env + 1] = k .. "=" .. q(v) end
   end
-  local tam_bin = os.getenv("TAMLINUX_BIN") or ""
-  if tam_bin == "" then tam_bin = join(join(os.getenv("HOME") or "", ".local"), "bin") end
-  env[#env + 1] = "PATH=" .. q(tam_bin .. ":/usr/bin")
+  local path = { "/usr/bin/tamlinux", "/usr/lib/tamlinux/current/bin", "/usr/bin" }
+  for _, dir in ipairs({ personal_commands() or false, staged_commands() or false }) do
+    if dir then table.insert(path, 1, dir) end
+  end
+  env[#env + 1] = "PATH=" .. q(table.concat(path, ":"))
   local script = realpath(M._script_path or (arg and arg[0] or ""))
   local cmd = "(setsid env -i " .. table.concat(env, " ")
     .. " /usr/bin/lua -E " .. q(script) .. " _guard " .. q(token)

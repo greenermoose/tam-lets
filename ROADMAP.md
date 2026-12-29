@@ -3,7 +3,7 @@
 `tam-lets` holds the applets of the Tamlinux dock, each in a process of its
 own.
 
-- **Current version:** `0.4.2` (branch `dev`)
+- **Current version:** `0.4.3` (branch `dev`)
 - **Progress:** Phase PH01 in progress: tides, weather, agents and system
   information, the calendar and the monitor moved out of `tam-dock`
 - **Versioning:** Semantic versioning; a minor version for each step of the

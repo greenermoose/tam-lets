@@ -4,6 +4,7 @@
 
 #include <atom/loop.h>
 #include <atom/ui.h>
+#include <tam_proc.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -131,17 +132,10 @@ tam_exec_proc_t *forecast_start(const char *const args[], int ms, size_t cap,
                 argv[n++] = owned[made++] = format("%s=%s", kept[i], value);
             }
         }
-        /* The helper finds its own helpers beside itself. */
-        const char *bin = getenv("TAMLINUX_BIN");
-        const char *slash = strrchr(args[0], '/');
-        OWNED char *beside = args[0][0] == '/' && slash != NULL ?
-            strndup(args[0], (size_t)(slash - args[0])) : NULL;
-        if (bin == NULL || *bin == '\0') {
-            bin = beside;
-        }
-        if (bin != NULL && *bin == '/') {
-            argv[n++] = owned[made++] = format("TAMLINUX_BIN=%s", bin);
-            argv[n++] = owned[made++] = format("PATH=%s:/usr/bin:/bin", bin);
+        /* The helper finds its own helpers where this program does. */
+        OWNED char *path = tam_command_path();
+        if (path != NULL) {
+            argv[n++] = owned[made++] = format("PATH=%s", path);
         }
     }
     size_t given = 0;
@@ -177,43 +171,8 @@ tam_exec_proc_t *forecast_fetch(const char *url, unsigned seconds, size_t cap,
 }
 
 /* The command in dir, if it can run. */
-static char *command_in(const char *dir, const char *command) {
-    char *path = tam_path_join(dir, command);
-    if (path != NULL && access(path, X_OK) != 0) {
-        CLEAR(&path, free);
-    }
-    return path;
-}
-
-/* In the order tam-dock looks: where the session says, beside this program,
- * then the installed places. */
 char *forecast_helper(const char *command) {
-    const char *bin = getenv("TAMLINUX_BIN");
-    if (bin != NULL && *bin != '\0' && *bin != '/') {
-        return NULL;
-    }
-    char *path = bin != NULL && *bin != '\0' ? command_in(bin, command) : NULL;
-    char self[PATH_MAX];
-    const ssize_t length = path == NULL ?
-        readlink("/proc/self/exe", self, sizeof self - 1) : -1;
-    if (length > 0) {
-        self[length] = '\0';
-        char *slash = strrchr(self, '/');
-        *slash = '\0';
-        path = command_in(self, command);
-    }
-    static const char *const places[] = {
-        "/usr/bin/tamlinux", "/usr/lib/tamlinux/current/bin", "/usr/bin"
-    };
-    for (size_t i = 0; path == NULL && i < TAM_ARRAY_LEN(places); i++) {
-        path = command_in(places[i], command);
-    }
-    const char *home = getenv("HOME");
-    if (path == NULL && home != NULL && *home == '/') {
-        OWNED char *local = tam_path_join(home, ".local/bin");
-        path = local != NULL ? command_in(local, command) : NULL;
-    }
-    return path;
+    return tam_command(command);
 }
 
 void forecast_watch(tam_watch_t *watcher, const char *folder, const char *path,

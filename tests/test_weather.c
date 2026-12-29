@@ -234,10 +234,9 @@ int main(void)
     OWNED char *sys_env = forecast_helper("env");
     assert(sys_env && *sys_env == '/' && access(sys_env, X_OK) == 0);
 
-    /* Desktop-helper forecast_start() propagates args[0]'s parent directory
-     * into PATH and TAMLINUX_BIN when TAMLINUX_BIN is unset. */
+    /* A desktop helper gets the PATH that this program finds commands on. */
     OWNED char *fake_probe = tam_path_join(bin_dir, "probe-helper");
-    write_exec(fake_probe, "#!/bin/sh\nprintf '%s|%s' \"$TAMLINUX_BIN\" \"$PATH\"\n");
+    write_exec(fake_probe, "#!/bin/sh\nprintf '%s' \"$PATH\"\n");
     probe_done = false;
     const char *probe_args[] = {fake_probe, NULL};
     tam_exec_proc_t *probe_job = forecast_start(probe_args, 5000, 4096, true, capture_reply, NULL);
@@ -246,8 +245,8 @@ int main(void)
         tam_loop_iterate(loop, 20);
     assert(probe_done && probe_stdout);
     tam_exec_finish(probe_job);
-    OWNED char *expected_prefix = format("%s|%s:", bin_dir, bin_dir);
-    assert(!strncmp(probe_stdout, expected_prefix, strlen(expected_prefix)));
+    OWNED char *expected_path = tam_command_path();
+    assert(expected_path && !strcmp(probe_stdout, expected_path));
     CLEAR(&probe_stdout, free);
 
     /* A right click runs tam-notification-send and guards a leading '-'. */

@@ -407,13 +407,29 @@ local function script_parents(path)
 end
 local function script_dir_of(path) return dirname(path) end
 
-function M.tam_command(name)
-  local tam_bin = os.getenv("TAMLINUX_BIN") or ""
-  if tam_bin ~= "" then
-    if not isabs(tam_bin) then error("TAMLINUX_BIN must be an absolute path") end
-    return join(tam_bin, name)
+-- The folder a test sets in TAMLINUX_BIN. The packaged commands are no
+-- override: a copy in ~/.local/bin still comes before them.
+local function staged_commands()
+  local dir = os.getenv("TAMLINUX_BIN") or ""
+  if dir == "" or dir == "/usr/bin/tamlinux" or dir:find("/usr/lib/tamlinux/", 1, true) == 1 then
+    return nil
   end
+  if not isabs(dir) then error("TAMLINUX_BIN must be an absolute path") end
+  return dir
+end
+
+-- ~/.local/bin, or nil without a home.
+local function personal_commands()
+  local home = os.getenv("HOME") or ""
+  return isabs(home) and join(join(home, ".local"), "bin") or nil
+end
+
+-- The same order as libtam's tam_command.
+function M.tam_command(name)
+  local staged, personal = staged_commands(), personal_commands()
+  if staged then return join(staged, name) end
   local candidates = {}
+  if personal then candidates[#candidates + 1] = join(personal, name) end
   local here = realpath(arg and arg[0] or "")
   if here ~= "" then
     local parents = script_parents(here) -- [fred.monitor, plugins, tamlinux, share, <prefix>, ...]
@@ -426,16 +442,13 @@ function M.tam_command(name)
   candidates[#candidates + 1] = "/usr/bin/tamlinux/" .. name
   candidates[#candidates + 1] = "/usr/lib/tamlinux/current/bin/" .. name
   candidates[#candidates + 1] = "/usr/bin/" .. name
-  local home = os.getenv("HOME") or ""
-  local local_bin = join(join(join(home, ".local"), "bin"), name)
-  candidates[#candidates + 1] = local_bin
   for _, c in ipairs(candidates) do
     if isfile(c) then
       local f = io.popen("test -x " .. q(c) .. " && echo 1"); local x = f:read("*l"); f:close()
       if x == "1" then return c end
     end
   end
-  return local_bin
+  return name
 end
 
 function M.command_output(argv, timeout)

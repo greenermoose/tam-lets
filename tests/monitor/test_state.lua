@@ -91,7 +91,7 @@ T("brightness runs the owned helper from tamlinux bin", function()
     ["/usr/bin/tamlinux/tam-brightness-display"] = true,
     ["/usr/lib/tamlinux/current/bin/tam-brightness-display"] = true,
     ["/usr/bin/tam-brightness-display"] = true,
-    ["/home/someone/.local/bin/tam-brightness-display"] = true,
+    ["tam-brightness-display"] = true,
   }
   H.ok(allowed[calls[2][1]], "unexpected helper path " .. tostring(calls[2][1]))
 end)

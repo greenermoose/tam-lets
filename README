@@ -52,7 +52,7 @@ BUILD
   make sanitize   run them with ASan and UBSan
   make install    install to PREFIX, by default ~/.local
 
-  It needs the C library, libdbus, libtam 0.54.0 and tam-atom 0.6.29
+  It needs the C library, libdbus, libtam 0.56.1 and tam-atom 0.6.29
   to build.
   Clones beside this one are used unless LIBTAM_PREFIX and ATOM_PREFIX
   name installed copies. Fetching uses curl. The panel needs tam-pane
