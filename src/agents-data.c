@@ -356,6 +356,108 @@ const struct limit_window *binding_window(const struct provider *p) {
     return best;
 }
 
+enum limit_period window_period(const char *label) {
+    if (label == NULL || *label == '\0') {
+        return LIMIT_PERIOD_OTHER;
+    }
+    OWNED char *lower = strdup(label);
+    if (lower == NULL) {
+        return LIMIT_PERIOD_OTHER;
+    }
+    for (char *p = lower; *p != '\0'; p++) {
+        *p = (char)tolower((unsigned char)*p);
+    }
+    if (strstr(lower, "month") != NULL || strstr(lower, "billing") != NULL ||
+        strstr(lower, "30-day") != NULL) {
+        return LIMIT_PERIOD_MONTHLY;
+    }
+    if (strstr(lower, "week") != NULL || strstr(lower, "7-day") != NULL ||
+        strstr(lower, "seven") != NULL) {
+        return LIMIT_PERIOD_WEEKLY;
+    }
+    if (strstr(lower, "session") != NULL || strstr(lower, "daily") != NULL ||
+        has_duration(lower)) {
+        return LIMIT_PERIOD_SHORT;
+    }
+    return LIMIT_PERIOD_OTHER;
+}
+
+bool provider_remaining_pct(const struct provider *p, double *out_pct) {
+    if (p == NULL || p->limits.len == 0) {
+        return false;
+    }
+    enum limit_period best_period = LIMIT_PERIOD_OTHER;
+    double lowest_remaining = 100.0;
+    bool found = false;
+    for (size_t i = 0; i < p->limits.len; i++) {
+        const struct limit_window *w = TAM_VEC_GET(&p->limits, struct limit_window, i);
+        if (!isfinite(w->percent)) {
+            continue;
+        }
+        const double remaining = CLAMP(1.0 - w->percent, 0.0, 1.0) * 100.0;
+        if (!found || w->period < best_period ||
+            (w->period == best_period && remaining < lowest_remaining)) {
+            best_period = w->period;
+            lowest_remaining = remaining;
+            found = true;
+        }
+    }
+    if (!found) {
+        return false;
+    }
+    if (out_pct != NULL) {
+        *out_pct = lowest_remaining;
+    }
+    return true;
+}
+
+bool aggregate_remaining_pct(const tam_vec_t *providers, double *out_avg,
+    size_t *out_count) {
+    double sum = 0.0;
+    size_t count = 0;
+    for (size_t i = 0; providers != NULL && i < providers->len; i++) {
+        const struct provider *p = *TAM_VEC_GET(providers, struct provider *, i);
+        double pct = 0.0;
+        if (provider_remaining_pct(p, &pct)) {
+            sum += pct;
+            count++;
+        }
+    }
+    if (out_count != NULL) {
+        *out_count = count;
+    }
+    if (count == 0) {
+        return false;
+    }
+    if (out_avg != NULL) {
+        *out_avg = sum / (double)count;
+    }
+    return true;
+}
+
+static int lerp_channel(int a, int b, double t) {
+    return (int)llround((double)a + (double)(b - a) * CLAMP(t, 0.0, 1.0));
+}
+
+void remaining_color_hex(double avg_pct, char out[8]) {
+    const double pct = CLAMP(isfinite(avg_pct) ? avg_pct : 0.0, 0.0, 100.0);
+    int r, g, b;
+    if (pct >= 60.0) {
+        r = 0x00; g = 0xe6; b = 0x76;
+    } else if (pct >= 20.0) {
+        const double t = (60.0 - pct) / 40.0;
+        r = lerp_channel(0x00, 0xff, t);
+        g = lerp_channel(0xe6, 0xd6, t);
+        b = lerp_channel(0x76, 0x00, t);
+    } else {
+        const double t = (20.0 - pct) / 20.0;
+        r = lerp_channel(0xff, 0xff, t);
+        g = lerp_channel(0xd6, 0x2a, t);
+        b = lerp_channel(0x00, 0x2a, t);
+    }
+    snprintf(out, 8, "#%02x%02x%02x", r, g, b);
+}
+
 bool provider_balance_alarming(const struct provider *p) {
     return p != NULL && p->balance.present && p->balance.funded > 0.0 &&
         p->balance.remaining / p->balance.funded <= 0.1;
@@ -388,12 +490,13 @@ static void read_limits(struct provider *p, tam_jtree *record, int64_t current_m
             !(percent >= 0.0)) {
             continue;
         }
+        const char *label = tam_jtree_str(entry, "label", "");
         const struct limit_window w = {
-            .title = window_title(tam_jtree_str(entry, "label", ""),
-                tam_jtree_str(entry, "title", "")),
+            .title = window_title(label, tam_jtree_str(entry, "title", "")),
             .percent = percent,
             .reset_at = strdup(resets),
             .reset_ms = ms,
+            .period = window_period(label),
         };
         tam_vec_push(&p->limits, &w);
     }

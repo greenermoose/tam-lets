@@ -112,24 +112,20 @@ static const struct provider *selected_provider(size_t *index_out) {
     return providers.len > 0 ? provider_at(index) : NULL;
 }
 
-/* "Claude 68%", how much of its nearest limit the chosen agent has used, or
- * nothing when it has no limit. */
-static char *bar_text(const struct provider *p) {
-    const struct limit_window *w = binding_window(p);
-    if (w == NULL) {
-        return strdup("");
-    }
-    OWNED char *name = plain(p->name, 48);
-    return format("%s %d%%", name, (int)llround(CLAMP(w->percent, 0.0, 9.99) * 100.0));
-}
-
-/* Tell the dock what the bar shows: nothing until there is an agent. */
+/* Tell the dock what the bar shows: icon only, coloured by average remaining
+ * tokens across tracked agents; hidden until there is an agent. */
 static void publish(void) {
     if (started) {
-        const struct provider *p = selected_provider(NULL);
-        OWNED char *text = bar_text(p);
-        applet_item(AGENTS_GLYPH, text, provider_alarming(p) ? "alert" : "normal",
-            providers.len > 0);
+        double avg = 0.0;
+        size_t count = 0;
+        char color[8] = "";
+        const bool has_avg = aggregate_remaining_pct(&providers, &avg, &count);
+        if (has_avg) {
+            remaining_color_hex(avg, color);
+        }
+        const char *style = has_avg && avg < 20.0 ? "alert" : "normal";
+        applet_item_colored(AGENTS_GLYPH, "", style, providers.len > 0,
+            has_avg ? color : NULL);
     }
 }
 

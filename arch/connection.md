@@ -31,14 +31,15 @@ Overflow. `serial` numbers the opening.
 | Message | Fields | Meaning |
 | --- | --- | --- |
 | `ready` | `version` `actions` | The answer to `hello` |
-| `item` | `icon` `text` `style` `shown` | What the bar shows |
+| `item` | `icon` `text` `style` `shown` `color` | What the bar shows |
 | `panel` | `serial` `state` | See below |
 | `done` | | A `click` or `action` was received |
 | `changed` | | A file the dock reads was written; read it again |
 | `save` | `json` | Replace these settings. See below |
 
 `style` is `normal` or `alert`. `icon` and `text` are at most 128 bytes
-each. The bar shows nothing before the first `item`.
+each. `color` is optional; when present it is `#rrggbb` for the bar item's
+foreground. The bar shows nothing before the first `item`.
 
 `state` is one of:
 

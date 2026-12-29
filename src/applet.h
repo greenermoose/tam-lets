@@ -41,6 +41,9 @@ extern const struct applet agents_applet, calendar_applet, sysinfo_applet,
 /* Say how the bar shows this applet. style is "normal" or "alert". */
 void applet_item(const char *icon, const char *text, const char *style,
     bool shown);
+/* Same as applet_item, with an optional "#rrggbb" foreground colour. */
+void applet_item_colored(const char *icon, const char *text, const char *style,
+    bool shown, const char *color);
 /* Ask the dock to replace these keys of the applet's entry in settings.json,
  * which only the dock writes. values is borrowed. False when nothing was
  * sent; otherwise settings and saved follow. */

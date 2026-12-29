@@ -14,11 +14,19 @@
 
 enum { AGENTS_JSON_LIMIT = 262144, MAX_MODEL_ROWS = 4 };
 
+enum limit_period {
+    LIMIT_PERIOD_SHORT = 0,   /* session, hour, or minute window */
+    LIMIT_PERIOD_WEEKLY = 1,  /* weekly / 7-day window */
+    LIMIT_PERIOD_MONTHLY = 2, /* monthly / 30-day / billing cycle window */
+    LIMIT_PERIOD_OTHER = 3,   /* unclassified fallback */
+};
+
 struct limit_window {
     char *title;
     double percent;
     char *reset_at;
     int64_t reset_ms;
+    enum limit_period period;
 };
 
 struct balance_info {
@@ -95,6 +103,11 @@ struct provider *provider_build(tam_jtree *record, tam_jtree *synced,
 void provider_free(struct provider *p);
 bool provider_has_data(const struct provider *p);
 const struct limit_window *binding_window(const struct provider *p);
+enum limit_period window_period(const char *label);
+bool provider_remaining_pct(const struct provider *p, double *out_pct);
+bool aggregate_remaining_pct(const tam_vec_t *providers, double *out_avg,
+    size_t *out_count);
+void remaining_color_hex(double avg_pct, char out[8]);
 bool provider_balance_alarming(const struct provider *p);
 bool provider_alarming(const struct provider *p);
 

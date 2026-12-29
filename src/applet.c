@@ -265,12 +265,23 @@ static void on_end(tam_link_t *link, int error, void *data) {
     atom_quit(error != 0);
 }
 
+void applet_item_colored(const char *icon, const char *text, const char *style,
+    bool shown, const char *color) {
+    if (dock != NULL) {
+        if (color != NULL && *color != '\0') {
+            tam_link_send(dock, "item", "icon", icon, "text", text,
+                "style", style, "shown", shown ? "1" : "0",
+                "color", color, NULL);
+        } else {
+            tam_link_send(dock, "item", "icon", icon, "text", text,
+                "style", style, "shown", shown ? "1" : "0", NULL);
+        }
+    }
+}
+
 void applet_item(const char *icon, const char *text, const char *style,
     bool shown) {
-    if (dock != NULL) {
-        tam_link_send(dock, "item", "icon", icon, "text", text, "style", style,
-            "shown", shown ? "1" : "0", NULL);
-    }
+    applet_item_colored(icon, text, style, shown, NULL);
 }
 
 int applet_run(const struct applet *applet, int fd) {

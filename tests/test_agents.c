@@ -170,9 +170,14 @@ static void test_lifecycle_and_panel(void)
     assert(visible());
     assert(alarming());
     assert(providers.len == 2);
-    OWNED char *claude_text = bar_text(provider_at(0));
-    OWNED char *cursor_text = bar_text(provider_at(1));
-    assert(!strcmp(claude_text, "Claude 92%") && !strcmp(cursor_text, "Cursor 40%"));
+    double rem_claude = 0.0, rem_cursor = 0.0, avg = 0.0;
+    size_t count = 0;
+    assert(provider_remaining_pct(provider_at(0), &rem_claude));
+    assert(provider_remaining_pct(provider_at(1), &rem_cursor));
+    assert(fabs(rem_claude - 8.0) < 1e-6);
+    assert(fabs(rem_cursor - 60.0) < 1e-6);
+    assert(aggregate_remaining_pct(&providers, &avg, &count));
+    assert(count == 2 && fabs(avg - 34.0) < 1e-6);
 
     /* Disabling claude hides it and switches active provider to cursor. */
     const char *cfg_str = "{\"providers\":{\"claude\":{\"enabled\":false}}}";
@@ -447,9 +452,113 @@ static void test_one_timer(void)
     assert(CLAMP(++evaluated, 0, 9) == 3 && evaluated == 3);
 }
 
+static void test_remaining_and_color(void)
+{
+    assert(window_period("Session (5-hour)") == LIMIT_PERIOD_SHORT);
+    assert(window_period("5h window") == LIMIT_PERIOD_SHORT);
+    assert(window_period("Gemini (5-hour)") == LIMIT_PERIOD_SHORT);
+    assert(window_period("120m window") == LIMIT_PERIOD_SHORT);
+    assert(window_period("Weekly (7-day)") == LIMIT_PERIOD_WEEKLY);
+    assert(window_period("Weekly") == LIMIT_PERIOD_WEEKLY);
+    assert(window_period("Monthly (billing cycle)") == LIMIT_PERIOD_MONTHLY);
+    assert(window_period("API usage (billing cycle)") == LIMIT_PERIOD_MONTHLY);
+    assert(window_period("30-day") == LIMIT_PERIOD_MONTHLY);
+    assert(window_period("Allowance") == LIMIT_PERIOD_OTHER);
+
+    /* Color ramp anchors: bright green >= 60%, green->yellow 60%->20%, yellow->red 20%->0%. */
+    char hex[8];
+    remaining_color_hex(100.0, hex); assert(!strcmp(hex, "#00e676"));
+    remaining_color_hex(60.0, hex);  assert(!strcmp(hex, "#00e676"));
+    remaining_color_hex(40.0, hex);  assert(!strcmp(hex, "#80de3b"));
+    remaining_color_hex(20.0, hex);  assert(!strcmp(hex, "#ffd600"));
+    remaining_color_hex(10.0, hex);  assert(!strcmp(hex, "#ff8015"));
+    remaining_color_hex(0.0, hex);   assert(!strcmp(hex, "#ff2a2a"));
+    remaining_color_hex(-5.0, hex);  assert(!strcmp(hex, "#ff2a2a"));
+    remaining_color_hex(120.0, hex); assert(!strcmp(hex, "#00e676"));
+
+    /* 5-agent scenario matching live bosgame records (lowest remaining in shortest period,
+     * including weekly-only stale and monthly-only agents). */
+    const char *docs[] = {
+        "{\"id\":\"antigravity\",\"name\":\"Antigravity\",\"limits\":["
+            "{\"label\":\"Gemini (Weekly)\",\"percent\":0.0694,\"resetsAt\":\"2099-01-01T00:00:00Z\"},"
+            "{\"label\":\"Gemini (5-hour)\",\"percent\":0.1615,\"resetsAt\":\"2099-01-01T00:00:00Z\"},"
+            "{\"label\":\"Claude & GPT (Weekly)\",\"percent\":0,\"resetsAt\":\"\"},"
+            "{\"label\":\"Claude & GPT (5-hour)\",\"percent\":0,\"resetsAt\":\"\"}]}",
+        "{\"id\":\"claude\",\"name\":\"Claude\",\"limits\":["
+            "{\"label\":\"Session (5-hour)\",\"percent\":0.33,\"resetsAt\":\"2099-01-01T00:00:00Z\"},"
+            "{\"label\":\"Weekly (7-day)\",\"percent\":0.17,\"resetsAt\":\"2099-01-01T00:00:00Z\"}]}",
+        "{\"id\":\"codex\",\"name\":\"Codex\",\"limits\":["
+            "{\"label\":\"5h window\",\"percent\":0,\"resetsAt\":\"2099-01-01T00:00:00Z\"},"
+            "{\"label\":\"Weekly (7-day)\",\"percent\":0,\"resetsAt\":\"2099-01-01T00:00:00Z\"}]}",
+        "{\"id\":\"cursor\",\"name\":\"Grok Build\",\"limits\":["
+            "{\"label\":\"Monthly (billing cycle)\",\"percent\":0.5431,\"resetsAt\":\"2099-01-01T00:00:00Z\"},"
+            "{\"label\":\"Auto usage (billing cycle)\",\"percent\":0.5038,\"resetsAt\":\"2099-01-01T00:00:00Z\"},"
+            "{\"label\":\"API usage (billing cycle)\",\"percent\":1.0,\"resetsAt\":\"2099-01-01T00:00:00Z\"}]}",
+        "{\"id\":\"muse\",\"name\":\"Muse\",\"limitsStale\":true,\"limits\":["
+            "{\"label\":\"Weekly\",\"percent\":0.01,\"resetsAt\":\"2099-01-01T00:00:00Z\"}]}",
+    };
+    const int64_t now = parse_iso_ms("2026-12-29T14:00:00Z");
+    tam_vec_t list = TAM_VEC_INIT(struct provider *);
+    for (size_t i = 0; i < TAM_ARRAY_LEN(docs); i++) {
+        tam_jtree *doc = tam_jtree_parse_strict(docs[i], strlen(docs[i]), TAM_JTREE_OBJECT);
+        assert(doc != NULL);
+        struct provider *p = provider_build(doc, NULL, 0, now);
+        assert(p != NULL);
+        TAM_VEC_PUSH(&list, struct provider *, p);
+        tam_jtree_put(doc);
+    }
+    double rem = 0.0, avg = 0.0;
+    size_t count = 0;
+    assert(provider_remaining_pct(*TAM_VEC_GET(&list, struct provider *, 0), &rem) && fabs(rem - 83.85) < 1e-4);
+    assert(provider_remaining_pct(*TAM_VEC_GET(&list, struct provider *, 1), &rem) && fabs(rem - 67.00) < 1e-4);
+    assert(provider_remaining_pct(*TAM_VEC_GET(&list, struct provider *, 2), &rem) && fabs(rem - 100.00) < 1e-4);
+    assert(provider_remaining_pct(*TAM_VEC_GET(&list, struct provider *, 3), &rem) && fabs(rem - 0.00) < 1e-4);
+    assert(provider_remaining_pct(*TAM_VEC_GET(&list, struct provider *, 4), &rem) && fabs(rem - 99.00) < 1e-4);
+    assert(aggregate_remaining_pct(&list, &avg, &count));
+    assert(count == 5 && fabs(avg - 69.97) < 1e-4);
+    remaining_color_hex(avg, hex);
+    assert(!strcmp(hex, "#00e676"));
+
+    /* Over-100% used clamps to 0% remaining; no-limits agent is skipped. */
+    const char *extra = "{\"id\":\"over\",\"name\":\"Over\",\"limits\":["
+        "{\"label\":\"5h window\",\"percent\":1.25,\"resetsAt\":\"2099-01-01T00:00:00Z\"}]}";
+    const char *nolim = "{\"id\":\"nolim\",\"name\":\"NoLim\",\"totalPrompts\":3,\"limits\":[]}";
+    tam_jtree *d_over = tam_jtree_parse_strict(extra, strlen(extra), TAM_JTREE_OBJECT);
+    tam_jtree *d_nolim = tam_jtree_parse_strict(nolim, strlen(nolim), TAM_JTREE_OBJECT);
+    struct provider *p_over = provider_build(d_over, NULL, 0, now);
+    struct provider *p_nolim = provider_build(d_nolim, NULL, 0, now);
+    assert(provider_remaining_pct(p_over, &rem) && fabs(rem - 0.0) < 1e-6);
+    assert(!provider_remaining_pct(p_nolim, &rem));
+    TAM_VEC_PUSH(&list, struct provider *, p_over);
+    TAM_VEC_PUSH(&list, struct provider *, p_nolim);
+    assert(aggregate_remaining_pct(&list, &avg, &count));
+    assert(count == 6 && fabs(avg - (349.85 / 6.0)) < 1e-4);
+    remaining_color_hex(avg, hex);
+    assert(strcmp(hex, "#00e676") != 0 && strcmp(hex, "#ffd600") != 0); /* below 60%: yellow-green blend */
+    tam_jtree_put(d_over);
+    tam_jtree_put(d_nolim);
+
+    /* Threshold boundaries on 5 agents: 300/500 = 60%, 299/500 = 59.8%, 100/500 = 20%, 99/500 = 19.8%. */
+    char c300[8], c299[8], c100[8], c099[8];
+    remaining_color_hex(300.0 / 5.0, c300);
+    remaining_color_hex(299.0 / 5.0, c299);
+    remaining_color_hex(100.0 / 5.0, c100);
+    remaining_color_hex(99.0 / 5.0, c099);
+    assert(!strcmp(c300, "#00e676"));
+    assert(strcmp(c299, "#00e676") != 0);
+    assert(!strcmp(c100, "#ffd600"));
+    assert(strcmp(c099, "#ffd600") != 0);
+
+    for (size_t i = 0; i < list.len; i++) {
+        provider_free(*TAM_VEC_GET(&list, struct provider *, i));
+    }
+    tam_vec_free(&list);
+}
+
 int main(void)
 {
     test_formatting();
+    test_remaining_and_color();
     test_one_timer();
     test_sync_aggregation();
     test_lifecycle_and_panel();
