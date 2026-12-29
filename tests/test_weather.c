@@ -104,7 +104,7 @@ int main(void)
     unit = 0;
     rain.temp = NAN;
     OWNED char *bar_none = bar_text(&rain);
-    assert(!strcmp(bar_us, "41° Rain") && !strcmp(bar_metric, "5° Rain") && !*bar_none);
+    assert(!strcmp(bar_us, "41°F") && !strcmp(bar_metric, "5°C") && !*bar_none);
 
     reports[FORECAST] = fixture("{\"utc_offset_seconds\":3600,"
         "\"hourly\":{\"time\":[\"2026-01-01T00:00\",\"2026-01-01T02:00\","
@@ -294,25 +294,53 @@ int main(void)
 
     tam_jtree *metric_cfg = fixture("{\"unit\":\"metric\",\"refreshMinutes\":0}");
     read_settings(metric_cfg);
-    assert(unit == -1 && refresh_minutes == 15);
+    assert(unit == -1 && precip_unit == 0 && !precip_inches() && refresh_minutes == 15);
     page = &unit_panel;
     populate_panel_data(1767225600);
     assert(!strcmp(unit_panel.hero.temp_num, "10") && !strcmp(unit_panel.hero.temp_unit, "°C"));
     assert(strstr(unit_panel.hero.wind, "km/h") && !strcmp(unit_panel.hourly[0].rain_amt, "2.5mm"));
     tam_jtree_put(metric_cfg);
 
-    tam_jtree *imp_cfg = fixture("{\"unit\":\"imperial\",\"refreshMinutes\":9999}");
+    tam_jtree *metric_in_cfg = fixture("{\"unit\":\"metric\",\"precipitationUnit\":\"in\"}");
+    page = NULL;
+    read_settings(metric_in_cfg);
+    assert(unit == -1 && precip_unit == 1 && precip_inches());
+    page = &unit_panel;
+    populate_panel_data(1767225600);
+    struct conditions cur_c = current();
+    free(cur_c.description);
+    OWNED char *bar_c = bar_text(&cur_c);
+    assert(!strcmp(bar_c, "10°C"));
+    assert(!strcmp(unit_panel.hero.temp_num, "10") && !strcmp(unit_panel.hero.temp_unit, "°C"));
+    assert(strstr(unit_panel.hero.wind, "km/h") && !strcmp(unit_panel.hourly[0].rain_amt, "0.10\""));
+    tam_jtree_put(metric_in_cfg);
+
+    tam_jtree *imp_mm_cfg = fixture("{\"unit\":\"imperial\",\"precipitationUnit\":\"mm\"}");
+    page = NULL;
+    read_settings(imp_mm_cfg);
+    assert(unit == 1 && precip_unit == -1 && !precip_inches());
+    page = &unit_panel;
+    populate_panel_data(1767225600);
+    struct conditions cur_f = current();
+    free(cur_f.description);
+    OWNED char *bar_f = bar_text(&cur_f);
+    assert(!strcmp(bar_f, "50°F"));
+    assert(!strcmp(unit_panel.hero.temp_num, "50") && !strcmp(unit_panel.hero.temp_unit, "°F"));
+    assert(strstr(unit_panel.hero.wind, "mph") && !strcmp(unit_panel.hourly[0].rain_amt, "2.5mm"));
+    tam_jtree_put(imp_mm_cfg);
+
+    tam_jtree *imp_cfg = fixture("{\"unit\":\"imperial\",\"precipitationUnit\":\"bogus\",\"refreshMinutes\":9999}");
     page = NULL;
     read_settings(imp_cfg);
     page = &unit_panel;
-    assert(unit == 1 && refresh_minutes == 1440);
+    assert(unit == 1 && precip_unit == 0 && precip_inches() && refresh_minutes == 1440);
     populate_panel_data(1767225600);
     assert(!strcmp(unit_panel.hero.temp_num, "50") && !strcmp(unit_panel.hero.temp_unit, "°F"));
     assert(strstr(unit_panel.hero.wind, "mph") && !strcmp(unit_panel.hourly[0].rain_amt, "0.10\""));
     tam_jtree_put(imp_cfg);
     page = NULL;
     read_settings(NULL);
-    assert(unit == 0 && refresh_minutes == 15);
+    assert(unit == 0 && precip_unit == 0 && refresh_minutes == 15);
 
     /* Stock cache fallback loads when native cache is absent. */
     OWNED char *stock_dir = tam_path_join(dir, "stock");

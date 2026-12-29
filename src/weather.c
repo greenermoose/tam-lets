@@ -68,6 +68,7 @@ struct hero_data {
 
 enum wx_pending {
     WX_PEND_NONE,
+    WX_PEND_SETTINGS,
     WX_PEND_LOC,
     WX_PEND_MAP,
     WX_PEND_REFRESH,
@@ -88,8 +89,11 @@ struct panel {
     int drag_start_x;
     double drag_start_scroll;
     bool editing;
+    bool settings_open;
     enum wx_pending pending;
-    atom_widget *root, *status, *loc_btn, *map_btn;
+    atom_widget *root, *status, *settings_btn, *loc_btn, *map_btn;
+    atom_widget *settings_card, *settings_status;
+    atom_widget *temp_f_btn, *temp_c_btn, *precip_in_btn, *precip_mm_btn;
     atom_widget *editor, *entry, *choices, *editor_status;
     atom_widget *hero_canvas, *hourly_canvas, *daily_canvas;
     atom_widget *hourly_prev, *hourly_next;
@@ -103,7 +107,7 @@ static char *query, *location_path, *native_cache, *stock_cache;
 static tam_jtree *reports[2];
 static int64_t timestamps[2], due[2];
 static unsigned retries[2];
-static int refresh_minutes = 15, unit;
+static int refresh_minutes = 15, unit, precip_unit;
 static tam_watch_t *watcher;
 static int due_timer, minute_timer;
 static bool offline, failed[2];
@@ -194,6 +198,12 @@ static bool imperial(void)
     if (!locale || !*locale) locale = getenv("LANG");
     return locale && (!strncmp(locale, "en_US", 5) ||
         !strncmp(locale, "en_LR", 5) || !strncmp(locale, "my", 2));
+}
+
+static bool precip_inches(void)
+{
+    if (precip_unit) return precip_unit > 0;
+    return imperial();
 }
 
 struct condition { const char *description, *day, *night; };
@@ -858,7 +868,7 @@ static void draw_daily_outlook(atom_widget *canvas, struct atom_surface *s,
     }
 }
 
-enum wx_icon_kind { WX_ICO_MAP, WX_ICO_REFRESH, WX_ICO_CLOSE, WX_ICO_PREV, WX_ICO_NEXT };
+enum wx_icon_kind { WX_ICO_GEAR, WX_ICO_MAP, WX_ICO_REFRESH, WX_ICO_CLOSE, WX_ICO_PREV, WX_ICO_NEXT };
 
 struct wx_icon_btn {
     enum wx_icon_kind kind;
@@ -884,9 +894,35 @@ static void draw_wx_icon(atom_widget *canvas, struct atom_surface *s,
     float cy = area.y + area.h * 0.5f;
     float sc = (float)atom_widget_px(canvas, 100) / 100.0f;
     if (sc < 1.0f) sc = 1.0f;
-    atom_color ic = b->hovered ? fg : wx_alpha(fg, 200);
+    bool active = b->kind == WX_ICO_GEAR && page && page->settings_open;
+    atom_color ic = active ? atom_widget_color(canvas, "accent") :
+        (b->hovered ? fg : wx_alpha(fg, 200));
 
-    if (b->kind == WX_ICO_CLOSE) {
+    if (b->kind == WX_ICO_GEAR) {
+        /* Crisp 8-tooth vector gear with true transparent center hole */
+        const float pi = 3.14159265f;
+        float r_ring = 4.6f * sc;
+        float ring_w = 1.9f * sc;
+        float pts[66];
+        for (int i = 0; i <= 32; i++) {
+            float a = (2.0f * pi * i) / 32.0f;
+            pts[i * 2] = cx + cosf(a) * r_ring;
+            pts[i * 2 + 1] = cy + sinf(a) * r_ring;
+        }
+        atom_draw_polyline(s, pts, 33, ring_w, ic);
+        float t_in = 5.0f * sc;
+        float t_out = 7.4f * sc;
+        float t_w = 2.2f * sc;
+        for (int i = 0; i < 8; i++) {
+            float a = (2.0f * pi * i) / 8.0f;
+            float ca = cosf(a), sa = sinf(a);
+            float seg[4] = {
+                cx + ca * t_in, cy + sa * t_in,
+                cx + ca * t_out, cy + sa * t_out
+            };
+            atom_draw_polyline(s, seg, 2, t_w, ic);
+        }
+    } else if (b->kind == WX_ICO_CLOSE) {
         float r = 5.0f * sc, w = 2.0f * sc;
         float d1[4] = { cx - r, cy - r, cx + r, cy + r };
         float d2[4] = { cx + r, cy - r, cx - r, cy + r };
@@ -937,6 +973,7 @@ static void draw_wx_icon(atom_widget *canvas, struct atom_surface *s,
     }
 }
 
+static void toggle_settings(void);
 static void show_editor(atom_widget *widget, void *arg);
 static void map_location(void);
 static void refresh(void);
@@ -948,7 +985,9 @@ static void run_wx_pending(void *unused)
         return;
     enum wx_pending p = page->pending;
     page->pending = WX_PEND_NONE;
-    if (p == WX_PEND_LOC) {
+    if (p == WX_PEND_SETTINGS) {
+        toggle_settings();
+    } else if (p == WX_PEND_LOC) {
         show_editor(NULL, NULL);
     } else if (p == WX_PEND_MAP) {
         map_location();
@@ -1120,7 +1159,7 @@ static void populate_panel_data(int64_t now_sec)
         double mm = number(at(key(hourly, "precipitation"), k));
         if (!isfinite(mm) || mm <= 0.005) {
             copy_text(it->rain_amt, "0", sizeof(it->rain_amt));
-        } else if (use_f) {
+        } else if (precip_inches()) {
             snprintf(it->rain_amt, sizeof(it->rain_amt), "%.2f\"", mm * 0.0393701);
         } else {
             snprintf(it->rain_amt, sizeof(it->rain_amt), "%.1fmm", mm);
@@ -1173,6 +1212,23 @@ static const char *forecast_status(int64_t now)
     return (!place.pinned && jobs[REPORT]) || jobs[FORECAST] ? "Updating weather…" : "";
 }
 
+static void update_settings_ui(void)
+{
+    if (!page) return;
+    bool use_f = imperial();
+    bool use_in = precip_inches();
+    if (page->temp_f_btn)
+        atom_style(page->temp_f_btn, use_f ? "accent" : NULL);
+    if (page->temp_c_btn)
+        atom_style(page->temp_c_btn, use_f ? NULL : "accent");
+    if (page->precip_in_btn)
+        atom_style(page->precip_in_btn, use_in ? "accent" : NULL);
+    if (page->precip_mm_btn)
+        atom_style(page->precip_mm_btn, use_in ? NULL : "accent");
+    if (page->settings_btn)
+        atom_canvas_redraw(page->settings_btn);
+}
+
 static void render_panel(void)
 {
     if (!page) return;
@@ -1187,6 +1243,7 @@ static void render_panel(void)
         OWNED char *loc_lbl = format("\uf041  %s", loc);
         atom_button_text_set(page->loc_btn, loc_lbl);
     }
+    update_settings_ui();
     populate_panel_data(now / 1000);
     if (page->hero_canvas)
         atom_canvas_redraw(page->hero_canvas);
@@ -1199,12 +1256,11 @@ static void render_panel(void)
     }
 }
 
-/* "41° Rain", or nothing until there is a report. */
+/* "41°F" or "5°C", or nothing until there is a report. */
 static char *bar_text(const struct conditions *now)
 {
     if (!isfinite(now->temp) || fabs(now->temp) >= 1000) return strdup("");
-    OWNED char *degrees = measure(imperial() ? now->temp * 1.8 + 32 : now->temp, "°");
-    return format("%s %s", degrees, now->weather.description);
+    return temperature(now->temp);
 }
 
 /* Show what is known now in the bar and the panel. */
@@ -1499,11 +1555,101 @@ static void search(atom_widget *widget, void *arg)
 }
 
 static void hide_editor(atom_widget *widget, void *arg);
+static void hide_settings(atom_widget *widget, void *arg);
+
+static void save_unit_setting(const char *field, const char *value)
+{
+    tam_jtree *values = tam_jtree_new_object();
+    tam_jtree_object_add(values, field, tam_jtree_new_string(value));
+    bool ok = applet_save(values);
+    tam_jtree_put(values);
+    if (page && page->settings_status) {
+        atom_label_text_set(page->settings_status, ok ? "" : "Could not save settings");
+        atom_visible_set(page->settings_status, !ok);
+    }
+    publish();
+}
+
+static void set_temp_unit(int next)
+{
+    if (unit == next) return;
+    unit = next;
+    save_unit_setting("unit", next > 0 ? "imperial" : "metric");
+}
+
+static void set_precip_unit(int next)
+{
+    if (precip_unit == next) return;
+    precip_unit = next;
+    save_unit_setting("precipitationUnit", next > 0 ? "in" : "mm");
+}
+
+static void temp_f_cb(atom_widget *widget, void *arg)
+{
+    (void)widget;
+    (void)arg;
+    set_temp_unit(1);
+}
+
+static void temp_c_cb(atom_widget *widget, void *arg)
+{
+    (void)widget;
+    (void)arg;
+    set_temp_unit(-1);
+}
+
+static void precip_in_cb(atom_widget *widget, void *arg)
+{
+    (void)widget;
+    (void)arg;
+    set_precip_unit(1);
+}
+
+static void precip_mm_cb(atom_widget *widget, void *arg)
+{
+    (void)widget;
+    (void)arg;
+    set_precip_unit(-1);
+}
+
+static void show_settings(void)
+{
+    if (!page) return;
+    if (page->editing) hide_editor(NULL, NULL);
+    page->settings_open = true;
+    if (page->settings_status) {
+        atom_label_text_set(page->settings_status, "");
+        atom_visible_set(page->settings_status, false);
+    }
+    atom_visible_set(page->settings_card, true);
+    update_settings_ui();
+    atom_widget *focus_target = imperial() ? page->temp_f_btn : page->temp_c_btn;
+    if (focus_target) atom_focus(focus_target);
+}
+
+static void hide_settings(atom_widget *widget, void *arg)
+{
+    (void)widget;
+    (void)arg;
+    if (!page) return;
+    page->settings_open = false;
+    if (page->settings_card) atom_visible_set(page->settings_card, false);
+    if (page->settings_btn) atom_canvas_redraw(page->settings_btn);
+    if (page->hourly_canvas) atom_focus(page->hourly_canvas);
+}
+
+static void toggle_settings(void)
+{
+    if (!page) return;
+    if (page->settings_open) hide_settings(NULL, NULL);
+    else show_settings();
+}
 
 static void show_editor(atom_widget *widget, void *arg)
 {
     (void)widget;
     (void)arg;
+    if (page->settings_open) hide_settings(NULL, NULL);
     if (!page->editing) {
         page->editing = true;
         atom_visible_set(page->editor, true);
@@ -1575,10 +1721,11 @@ static bool build(atom_widget *parent)
     atom_box_padding_set(root, 0);
     atom_box_spacing_set(root, 8);
 
-    /* Header row: Location pill on left; Map, Refresh, Close vector icons on right */
+    /* Header row: Gear & Location pill on left; Map, Refresh, Close vector icons on right */
     atom_widget *hdr = atom_box_add(root, ATOM_HORIZONTAL);
     atom_box_padding_set(hdr, 0);
     atom_box_spacing_set(hdr, 6);
+    page->settings_btn = add_wx_icon(hdr, WX_ICO_GEAR, WX_PEND_SETTINGS, 28, "Weather settings");
     page->loc_btn = applet_button(hdr, "\uf041  Weather", show_editor, NULL);
     if (page->loc_btn)
         atom_tooltip_set(page->loc_btn, "Change location");
@@ -1587,6 +1734,43 @@ static bool build(atom_widget *parent)
     page->map_btn = add_wx_icon(hdr, WX_ICO_MAP, WX_PEND_MAP, 28, "Open location on map");
     add_wx_icon(hdr, WX_ICO_REFRESH, WX_PEND_REFRESH, 28, "Refresh weather");
     add_wx_icon(hdr, WX_ICO_CLOSE, WX_PEND_CLOSE, 28, "Close");
+
+    /* Inline collapsible settings card */
+    page->settings_card = atom_box_add(root, ATOM_VERTICAL);
+    atom_style(page->settings_card, "card");
+    atom_box_spacing_set(page->settings_card, 8);
+    atom_scope_key(page->settings_card, 0, ATOM_KEY_ESC, hide_settings, NULL);
+    atom_style(atom_label_add(page->settings_card, "Weather settings"), "heading");
+
+    atom_widget *temp_row = atom_box_add(page->settings_card, ATOM_HORIZONTAL);
+    atom_box_padding_set(temp_row, 0);
+    atom_box_spacing_set(temp_row, 6);
+    atom_widget *temp_lbl = atom_label_add(temp_row, "Temperature");
+    atom_expand(temp_lbl, 1, 0);
+    page->temp_f_btn = applet_button(temp_row, "Fahrenheit", temp_f_cb, NULL);
+    page->temp_c_btn = applet_button(temp_row, "Celsius", temp_c_cb, NULL);
+
+    atom_widget *precip_row = atom_box_add(page->settings_card, ATOM_HORIZONTAL);
+    atom_box_padding_set(precip_row, 0);
+    atom_box_spacing_set(precip_row, 6);
+    atom_widget *precip_lbl = atom_label_add(precip_row, "Precipitation");
+    atom_expand(precip_lbl, 1, 0);
+    page->precip_in_btn = applet_button(precip_row, "Inches", precip_in_cb, NULL);
+    page->precip_mm_btn = applet_button(precip_row, "Millimeters", precip_mm_cb, NULL);
+
+    page->settings_status = atom_label_add(page->settings_card, "");
+    atom_label_wrap_set(page->settings_status, true);
+    atom_style(page->settings_status, "muted");
+    atom_visible_set(page->settings_status, false);
+
+    atom_widget *done_row = atom_box_add(page->settings_card, ATOM_HORIZONTAL);
+    atom_box_padding_set(done_row, 0);
+    atom_widget *done_sp = atom_label_add(done_row, "");
+    atom_expand(done_sp, 1, 0);
+    atom_widget *done_btn = applet_button(done_row, "Done", hide_settings, NULL);
+    if (done_btn)
+        atom_style(done_btn, "accent");
+    atom_visible_set(page->settings_card, false);
 
     /* Inline collapsible location editor */
     page->editor = atom_box_add(root, ATOM_VERTICAL);
@@ -1670,21 +1854,37 @@ static bool build(atom_widget *parent)
     return true;
 }
 
-/* unit is "imperial", "metric" or anything else for the place's own, and
- * refreshMinutes is 1 to 1440. */
+/* unit is "imperial", "metric" or anything else for the place's own;
+ * precipitationUnit is "in"/"inches"/"imperial", "mm"/"millimeters"/"metric"
+ * or anything else to follow unit; refreshMinutes is 1 to 1440. */
 static void read_settings(tam_jtree *entry)
 {
     OWNED char *value = plain(str(key(entry, "unit")), TEXT_LIMIT);
     const int setting = !strcasecmp(value, "imperial") ? 1 :
         !strcasecmp(value, "metric") ? -1 : 0;
+    OWNED char *precip = plain(str(key(entry, "precipitationUnit")), TEXT_LIMIT);
+    const int next_precip = (!strcasecmp(precip, "in") ||
+        !strcasecmp(precip, "inches") || !strcasecmp(precip, "imperial")) ? 1 :
+        (!strcasecmp(precip, "mm") ||
+        !strcasecmp(precip, "millimeters") || !strcasecmp(precip, "metric")) ? -1 : 0;
     const double interval = number(key(entry, "refreshMinutes"));
     const int minutes = isfinite(interval) && interval != 0 ? (int)CLAMP(interval, 1, 1440) : 15;
-    if (setting == unit && minutes == refresh_minutes) return;
+    const bool refresh_changed = minutes != refresh_minutes;
+    const bool display_changed = setting != unit || next_precip != precip_unit;
+    if (!refresh_changed && !display_changed) return;
     unit = setting;
+    precip_unit = next_precip;
     refresh_minutes = minutes;
     if (!query) return; /* not started */
-    refresh();
+    if (refresh_changed) refresh();
     publish();
+}
+
+static void settings_saved(bool ok)
+{
+    if (!page || !page->settings_status) return;
+    atom_label_text_set(page->settings_status, ok ? "" : "Could not save settings");
+    atom_visible_set(page->settings_status, !ok);
 }
 
 static void start_weather(void)
@@ -1735,6 +1935,7 @@ const struct applet weather_applet = {
     .actions = "refresh",
     .width = 540,
     .settings = read_settings,
+    .saved = settings_saved,
     .start = start_weather,
     .stop = stop_weather,
     .panel = build,
