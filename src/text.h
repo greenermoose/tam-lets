@@ -14,8 +14,15 @@
 #define OWNED __attribute__((cleanup(lets_free)))
 #define CLEAR(address, destroy) \
     do { destroy(*(address)); *(address) = NULL; } while (0)
-#define MIN(a, b) ((a) < (b) ? (a) : (b))
-#define MAX(a, b) ((a) > (b) ? (a) : (b))
+/* Each argument is evaluated once, so it may be a call (bugs/B1). */
+#define MIN(a, b) __extension__ ({ \
+    __typeof__(a) min_a = (a); \
+    __typeof__(b) min_b = (b); \
+    min_a < min_b ? min_a : min_b; })
+#define MAX(a, b) __extension__ ({ \
+    __typeof__(a) max_a = (a); \
+    __typeof__(b) max_b = (b); \
+    max_a > max_b ? max_a : max_b; })
 #define CLAMP(x, low, high) MAX(low, MIN(x, high))
 
 static inline void lets_free(void *address) {

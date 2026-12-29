@@ -560,11 +560,10 @@ static bool due_fired(void *data)
 
 static void set_due(int64_t wait)
 {
-    tam_loop_timer_cancel(atom_main_loop(), due_timer);
-    due_timer = 0;
+    applet_timer_stop(&due_timer);
     due = wait < 0 ? 0 : tam_monotonic_ms() + wait;
     if (wait >= 0 && !offline)
-        due_timer = MAX(0, tam_loop_timer(atom_main_loop(), (uint64_t)wait, due_fired, NULL));
+        applet_timer_set(&due_timer, (uint64_t)wait, due_fired);
 }
 
 static void cancel(enum request kind)
@@ -1132,8 +1131,7 @@ static void render_panel(void)
 static bool minute_passed(void *data)
 {
     (void)data;
-    minute_timer = MAX(0, tam_loop_timer(atom_main_loop(),
-        (uint64_t)(60000 - wall_ms() % 60000), minute_passed, NULL));
+    applet_timer_set(&minute_timer, (uint64_t)(60000 - wall_ms() % 60000), minute_passed);
     render_panel();
     return false;
 }
@@ -1301,8 +1299,7 @@ static void panel_destroyed(atom_widget *widget, void *arg)
     (void)widget;
     (void)arg;
     CLEAR(&page, free);
-    tam_loop_timer_cancel(atom_main_loop(), minute_timer);
-    minute_timer = 0;
+    applet_timer_stop(&minute_timer);
     cancel(SEARCH);
     reset_choices();
 }

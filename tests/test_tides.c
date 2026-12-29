@@ -3,6 +3,7 @@
 #undef NDEBUG
 #include <assert.h>
 
+#include "count-timers.h"
 #include "../src/tides.c"
 
 static void unexpected_reply(tam_exec_result_t *result, void *data)
@@ -347,6 +348,15 @@ int main(void)
     assert(unlink(area_file) == 0 && rmdir(weather_cache) == 0);
     reload_location();
     assert(!place.set && !query && !strcmp(status_text(now), "Choose Location to set a coastal place."));
+
+    /* A timer that fires starts one other, not two (B1). */
+    const bool was_offline = offline;
+    offline = false;
+    ONE_TIMER(minute_passed(NULL));
+    ONE_TIMER(set_due(60000));
+    offline = was_offline;
+    set_due(-1);
+    applet_timer_stop(&minute_timer);
 
     /* A location change cancels the request for the old place. */
     write_text(weather_path, "{\"name\":\"Portland\",\"latitude\":43.66,\"longitude\":-70.25}");

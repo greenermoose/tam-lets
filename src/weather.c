@@ -1221,8 +1221,7 @@ static void publish(void)
 static bool minute_passed(void *arg)
 {
     (void)arg;
-    minute_timer = MAX(0, tam_loop_timer(atom_main_loop(),
-        (uint64_t)(60000 - wall_ms() % 60000), minute_passed, NULL));
+    applet_timer_set(&minute_timer, (uint64_t)(60000 - wall_ms() % 60000), minute_passed);
     render_panel();
     return false;
 }
@@ -1297,9 +1296,8 @@ static void tick(void)
     int64_t next = INT64_MAX;
     for (int i = REPORT; i <= FORECAST; i++)
         if (due[i] > now) next = MIN(next, due[i]);
-    tam_loop_timer_cancel(atom_main_loop(), due_timer);
-    due_timer = next == INT64_MAX ? 0 : MAX(0, tam_loop_timer(atom_main_loop(),
-        (uint64_t)(next - now), due_fired, NULL));
+    if (next == INT64_MAX) applet_timer_stop(&due_timer);
+    else applet_timer_set(&due_timer, (uint64_t)(next - now), due_fired);
 }
 
 static void refresh(void)
@@ -1554,8 +1552,7 @@ static void panel_destroyed(atom_widget *widget, void *arg)
     (void)widget;
     (void)arg;
     CLEAR(&page, free);
-    tam_loop_timer_cancel(atom_main_loop(), minute_timer);
-    minute_timer = 0;
+    applet_timer_stop(&minute_timer);
     cancel(SEARCH);
     reset_choices();
 }
@@ -1707,8 +1704,7 @@ static void start_weather(void)
 static void stop_weather(void)
 {
     for (int i = 0; i < REQUEST_COUNT; i++) cancel(i);
-    tam_loop_timer_cancel(atom_main_loop(), due_timer);
-    due_timer = 0;
+    applet_timer_stop(&due_timer);
     CLEAR(&watcher, tam_watch_free);
     for (int i = REPORT; i <= FORECAST; i++) CLEAR(&reports[i], tam_jtree_put);
     reset_choices();

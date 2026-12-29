@@ -3,6 +3,7 @@
 #undef NDEBUG
 #include <assert.h>
 
+#include "count-timers.h"
 #include "../src/agents.c"
 
 #include <fcntl.h>
@@ -434,9 +435,22 @@ static void test_absent_failed_and_stale_providers(void)
 
 }
 
+/* A timer that fires starts one other, not two (B1). */
+static void test_one_timer(void)
+{
+    ONE_TIMER(schedule_update());
+    ONE_TIMER(schedule_update());
+    applet_timer_stop(&due_timer);
+    int evaluated = 0;
+    assert(MAX(0, ++evaluated) == 1 && evaluated == 1);
+    assert(MIN(9, ++evaluated) == 2 && evaluated == 2);
+    assert(CLAMP(++evaluated, 0, 9) == 3 && evaluated == 3);
+}
+
 int main(void)
 {
     test_formatting();
+    test_one_timer();
     test_sync_aggregation();
     test_lifecycle_and_panel();
     test_sync_settings_and_merge_end_to_end();

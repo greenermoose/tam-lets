@@ -153,23 +153,15 @@ static bool retry_timer_fired(void *unused) {
     return false;
 }
 
-static void cancel_timer(int *timer) {
-    if (*timer > 0) {
-        tam_loop_timer_cancel(atom_main_loop(), *timer);
-    }
-    *timer = 0;
-}
-
 static void schedule_limits_retry(void) {
     bool advising = false;
     for (size_t i = 0; !advising && i < records.len; i++) {
         const struct local_record *r = record_at(i);
         advising = json_flag(r->doc, "retryAdvised", false) && provider_enabled(r->id);
     }
-    cancel_timer(&retry_timer);
+    applet_timer_stop(&retry_timer);
     if (advising && started && !offline) {
-        retry_timer = MAX(0, tam_loop_timer(atom_main_loop(), RETRY_DELAY_MS,
-            retry_timer_fired, NULL));
+        applet_timer_set(&retry_timer, RETRY_DELAY_MS, retry_timer_fired);
     }
 }
 
@@ -333,9 +325,7 @@ static void run_update(enum update_kind kind, const char *const *only_ids) {
 static bool due_fired(void *unused);
 
 static void schedule_update(void) {
-    cancel_timer(&due_timer);
-    due_timer = MAX(0, tam_loop_timer(atom_main_loop(),
-        (uint64_t)refresh_interval_sec * 1000, due_fired, NULL));
+    applet_timer_set(&due_timer, (uint64_t)refresh_interval_sec * 1000, due_fired);
 }
 
 static bool due_fired(void *unused) {
@@ -866,7 +856,7 @@ static void panel_destroyed(atom_widget *widget, void *data)
 {
     (void)widget;
     struct panel_view *view = data;
-    cancel_timer(&view->tick_timer);
+    applet_timer_stop(&view->tick_timer);
     if (view->win) {
         atom_win_widget_hover_set(view->win, NULL, NULL);
         view->win = NULL;
@@ -922,8 +912,7 @@ static bool build(atom_widget *parent)
     atom_scope_key(root, 0, ATOM_KEY_RIGHT, key_next, NULL);
     atom_scope_key(root, 0, ATOM_KEY_R, key_refresh, NULL);
     open_panel = view;
-    view->tick_timer = MAX(0, tam_loop_timer(atom_main_loop(), PANEL_TICK_MS,
-        panel_tick, NULL));
+    applet_timer_set(&view->tick_timer, PANEL_TICK_MS, panel_tick);
     rescan_usage_dir();
     if (sync_configured())
         sync_dirty = true;
@@ -1057,10 +1046,10 @@ static void stop_agents(void)
     started = false;
     CLEAR(&update_job, tam_exec_finish);
     pending_update = UPDATE_NONE;
-    cancel_timer(&due_timer);
-    cancel_timer(&retry_timer);
+    applet_timer_stop(&due_timer);
+    applet_timer_stop(&retry_timer);
     if (open_panel)
-        cancel_timer(&open_panel->tick_timer);
+        applet_timer_stop(&open_panel->tick_timer);
     CLEAR(&watcher, tam_watch_free);
     clear_providers();
     tam_vec_free(&providers);

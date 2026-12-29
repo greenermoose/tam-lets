@@ -3,9 +3,13 @@ WHATNOW
 What tam-lets is doing now and what comes next. Read this first.
 Revise it at the end of every session (work/README-work).
 
-Updated: 2026-12-28, with W11
+Updated: 2026-12-29, with W12
 
 STATE
+
+  0.4.2 on dev (W12): weather, tides and agents no longer fill a processor
+  core (bugs/B1). Every version before has the bug, also the one in
+  Tamlinux 0.9.3. In ~/.local/bin on bosgame; Fred has not tried it.
 
   0.4.1 on dev (W11): the way back from a panel says Back to System. The
   dock of tam-twig 0.4.92 has a gear in the place of Overflow.

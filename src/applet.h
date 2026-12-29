@@ -6,6 +6,7 @@
 
 #include <atom/atom.h>
 #include <stdbool.h>
+#include <tam.h>
 #include <tam_jtree.h>
 
 struct applet {
@@ -51,6 +52,21 @@ void applet_panel_close(void);
 /* A button that calls cb with data, or NULL. */
 atom_widget *applet_button(atom_widget *parent, const char *text, atom_cb cb,
     void *data);
+/* Call fn ms from now, instead of what *timer waits for. *timer is 0
+ * when nothing waits. fn may set the same timer again; the timer repeats when
+ * fn returns true instead. */
+static inline void applet_timer_stop(int *timer) {
+    tam_loop_timer_cancel(atom_main_loop(), *timer);
+    *timer = 0;
+}
+
+static inline void applet_timer_set(int *timer, uint64_t ms,
+    tam_loop_timer_fn fn) {
+    applet_timer_stop(timer);
+    const int id = tam_loop_timer(atom_main_loop(), ms, fn, NULL);
+    *timer = id > 0 ? id : 0;
+}
+
 /* Run until the dock closes the connection on descriptor fd. Returns the
  * exit status. */
 int applet_run(const struct applet *applet, int fd);

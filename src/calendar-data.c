@@ -40,7 +40,7 @@ const char *calendar_string(tam_jtree *object, const char *name,
 
 size_t calendar_count(tam_jtree *events) {
     return tam_jtree_is_type(events, TAM_JTREE_ARRAY) ?
-        MIN(tam_jtree_array_length(events), 5000) : 0;
+        MIN(tam_jtree_array_length(events), (size_t)5000) : 0;
 }
 
 static bool digit(char c) {

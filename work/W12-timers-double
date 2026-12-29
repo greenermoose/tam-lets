@@ -1,0 +1,28 @@
+W12 TIMERS DOUBLE
+
+Date: 2026-12-29
+Version: 0.4.2
+AI harness: Claude Code 2.1.358
+AI model: claude-opus-5-6
+
+GUIDANCE
+
+  Fred: "Look into why weather, tides, and agents use most of one of its
+  two cores all the time."
+  Fred, of the proposed fix: "yes, fix it on dev and install it on bosgame"
+
+DONE
+
+  Fixed bugs/B1: each timer that fired started two others.
+  Searched tam-twig, tam-atom, tam-last, tam-pane, tam-clam and libtam for
+  the same mistake, and found none.
+
+CHECKED
+
+  make test and make sanitize. The new checks failed on the old code.
+  The minute timer of tides on a real loop, 2 ms apart: 91 timers in 90
+  turns, and none after it was stopped.
+
+HANDOFF
+
+  Installed in ~/.local on bosgame. It runs when the dock starts again.

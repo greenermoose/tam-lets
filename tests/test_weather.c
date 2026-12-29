@@ -3,6 +3,7 @@
 #undef NDEBUG
 #include <assert.h>
 
+#include "count-timers.h"
 #include "../src/weather.c"
 
 #include <sys/stat.h>
@@ -182,6 +183,20 @@ int main(void)
     timestamps[REPORT] = 0;
     load_cache(dir);
     assert(reports[REPORT]);
+
+    /* A timer that fires starts one other, not two (B1). Nothing is due, so
+     * nothing is requested. */
+    const bool was_offline = offline;
+    const int64_t was_due[] = {due[REPORT], due[FORECAST]};
+    offline = false;
+    due[REPORT] = due[FORECAST] = tam_monotonic_ms() + 60000;
+    ONE_TIMER(minute_passed(NULL));
+    ONE_TIMER(due_fired(NULL));
+    offline = was_offline;
+    due[REPORT] = was_due[0];
+    due[FORECAST] = was_due[1];
+    applet_timer_stop(&due_timer);
+    applet_timer_stop(&minute_timer);
 
     const char *location = "{\"name\":\"New city\",\"latitude\":3,\"longitude\":4}";
     assert(tam_fs_write_atomic(location_path, location, strlen(location), 0, 0600) == 0);
