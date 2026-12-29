@@ -188,22 +188,25 @@ static void test_lifecycle_and_panel(void)
     assert(providers.len == 1 && !strcmp(provider_at(0)->id, "cursor"));
     tam_jtree_put(cfg);
 
-    /* Re-enable both and verify offscreen panel rendering, pinned tabs, and hover switching. */
+    /* Re-enable both and verify offscreen panel rendering, left rail, and hover switching. */
     update(NULL);
-    atom_widget *win = atom_win_offscreen(400, 500, 120);
+    atom_widget *win = atom_win_offscreen(PANEL_WIDTH, 500, 120);
     assert(win != NULL);
     assert(build(win));
     assert(open_panel != NULL);
-    assert(open_panel->tab_bar != NULL);
-    assert(open_panel->tab_buttons.len == 2);
+    assert(open_panel->rail_slot != NULL);
+    assert(open_panel->rail_scroller != NULL);
+    assert(open_panel->rail != NULL);
+    assert(open_panel->rail_rows_count == 2);
     assert(atom_win_render(win) != NULL);
 
-    /* Tab strip is positioned at the top above the details pane, and footer below it. */
-    struct atom_rect tab_geom = atom_geometry(open_panel->tab_bar);
+    /* Left rail sits to the left of the details pane, and footer below both. */
+    struct atom_rect rail_geom = atom_geometry(open_panel->rail_slot);
     struct atom_rect det_geom = atom_geometry(open_panel->details_host);
     struct atom_rect ftr_geom = atom_geometry(open_panel->footer_slot);
-    assert(tab_geom.h > 0 && det_geom.y >= tab_geom.y + tab_geom.h);
+    assert(rail_geom.w > 0 && det_geom.x >= rail_geom.x + rail_geom.w);
     assert(ftr_geom.h > 0 && ftr_geom.y >= det_geom.y + det_geom.h);
+    assert(ftr_geom.y >= rail_geom.y + rail_geom.h);
 
     /* Version message is right-aligned in the pinned footer. */
     assert(open_panel->footer_version != NULL);
@@ -212,40 +215,140 @@ static void test_lifecycle_and_panel(void)
     struct atom_rect ver_geom = atom_geometry(open_panel->footer_version);
     assert(ver_geom.w > 0 && ver_geom.x > ftr_geom.x + ftr_geom.w / 2);
 
-    /* Panel anticipates the tallest provider so switching tabs does not grow height. */
-    assert(open_panel->anticipated_h > 0);
-    int height_claude = atom_widget_content_height(open_panel->root, 400);
+    /* Status dot colors match remaining-% ramp, danger balance, and muted fallback. */
+    atom_color dot_claude = rail_dot_color(open_panel->rail, provider_at(0));
+    atom_color dot_cursor = rail_dot_color(open_panel->rail, provider_at(1));
+    atom_color expected_claude = 0, expected_cursor = 0;
+    char hex[8];
+    remaining_color_hex(8.0, hex);
+    assert(atom_color_parse(hex, &expected_claude) && dot_claude == expected_claude);
+    remaining_color_hex(60.0, hex);
+    assert(atom_color_parse(hex, &expected_cursor) && dot_cursor == expected_cursor);
+    const char *bal_only_s =
+        "{\"id\":\"bal\",\"name\":\"Bal\",\"limits\":[],"
+        "\"balance\":{\"remaining\":1.0,\"funded\":50.0,\"spent\":49.0,\"currency\":\"USD\"}}";
+    const char *plain_s =
+        "{\"id\":\"plain\",\"name\":\"Plain\",\"totalPrompts\":3,\"limits\":[]}";
+    tam_jtree *bal_d = tam_jtree_parse_strict(bal_only_s, strlen(bal_only_s), TAM_JTREE_OBJECT);
+    tam_jtree *plain_d = tam_jtree_parse_strict(plain_s, strlen(plain_s), TAM_JTREE_OBJECT);
+    struct provider *p_bal = provider_build(bal_d, NULL, 0, wall_ms());
+    struct provider *p_plain = provider_build(plain_d, NULL, 0, wall_ms());
+    assert(rail_dot_color(open_panel->rail, p_bal) ==
+        atom_widget_color(open_panel->rail, "danger"));
+    assert(rail_dot_color(open_panel->rail, p_plain) ==
+        atom_widget_color(open_panel->rail, "muted"));
+    provider_free(p_bal);
+    provider_free(p_plain);
+    tam_jtree_put(bal_d);
+    tam_jtree_put(plain_d);
 
-    /* Hovering a tab switches immediately without destroying tab widgets. */
-    atom_widget *tab0 = tab_at(open_panel, 0);
-    atom_widget *tab1 = tab_at(open_panel, 1);
+    /* Panel anticipates the tallest provider so switching agents does not grow height. */
+    assert(open_panel->anticipated_h > 0);
+    int height_claude = atom_widget_content_height(open_panel->root, PANEL_WIDTH);
+
+    /* First motion over row 1 (resting pointer at open) must not switch away from claude. */
+    atom_widget *rail_w = open_panel->rail;
+    int row_h = atom_widget_px(rail_w, RAIL_ROW_H);
     assert(!strcmp(selected_provider(NULL)->id, "claude"));
-    panel_widget_hover(win, tab1, open_panel);
+    struct atom_canvas_input ev = {
+        .type = ATOM_CANVAS_MOTION, .x = 20, .y = row_h + 10, .inside = true
+    };
+    assert(rail_input(rail_w, &ev, open_panel));
+    assert(!strcmp(selected_provider(NULL)->id, "claude"));
+
+    /* Moving on row 1 switches immediately without recreating the rail canvas. */
+    ev.y = row_h + 14;
+    assert(rail_input(rail_w, &ev, open_panel));
     assert(!strcmp(selected_provider(NULL)->id, "cursor"));
-    assert(tab_at(open_panel, 0) == tab0);
-    assert(tab_at(open_panel, 1) == tab1);
+    assert(open_panel->rail == rail_w);
     assert(atom_win_render(win) != NULL);
-    int height_cursor = atom_widget_content_height(open_panel->root, 400);
+    int height_cursor = atom_widget_content_height(open_panel->root, PANEL_WIDTH);
     assert(height_cursor == height_claude);
 
-    /* Leaving the tab strip keeps the hovered provider active. */
-    panel_widget_hover(win, NULL, open_panel);
+    /* Leaving the rail keeps the hovered provider active. */
+    ev = (struct atom_canvas_input){ .type = ATOM_CANVAS_LEAVE, .inside = false };
+    assert(rail_input(rail_w, &ev, open_panel));
     assert(!strcmp(selected_provider(NULL)->id, "cursor"));
 
-    /* Clicking a tab and cycling with agents_next still switch cleanly. */
-    atom_emit(tab0, ATOM_CLICKED);
+    /* Clicking row 0 switches back to claude and focuses the rail. */
+    ev = (struct atom_canvas_input){
+        .type = ATOM_CANVAS_PRESS, .button = ATOM_POINTER_LEFT,
+        .x = 20, .y = 10, .inside = true
+    };
+    assert(rail_input(rail_w, &ev, open_panel));
+    ev.type = ATOM_CANVAS_RELEASE;
+    assert(rail_input(rail_w, &ev, open_panel));
+    assert(!strcmp(selected_provider(NULL)->id, "claude"));
+    assert(open_panel->rail_focused);
+
+    /* Moving diagonally rightward from active row 0 across row 1 does not switch. */
+    ev = (struct atom_canvas_input){
+        .type = ATOM_CANVAS_MOTION, .x = 20, .y = 10, .inside = true
+    };
+    assert(rail_input(rail_w, &ev, open_panel));
+    ev = (struct atom_canvas_input){
+        .type = ATOM_CANVAS_MOTION, .x = 60, .y = row_h + 8, .inside = true
+    };
+    assert(rail_input(rail_w, &ev, open_panel));
+    assert(!strcmp(selected_provider(NULL)->id, "claude"));
+
+    /* Vertical move onto row 1 switches to cursor. */
+    ev = (struct atom_canvas_input){
+        .type = ATOM_CANVAS_MOTION, .x = 50, .y = row_h + 12, .inside = true
+    };
+    assert(rail_input(rail_w, &ev, open_panel));
+    assert(!strcmp(selected_provider(NULL)->id, "cursor"));
+
+    /* Keyboard Up/Down steps agents when rail is focused, ignored when unfocused. */
+    ev = (struct atom_canvas_input){ .type = ATOM_CANVAS_KEY, .key = ATOM_KEY_UP };
+    assert(rail_input(rail_w, &ev, open_panel));
+    assert(!strcmp(selected_provider(NULL)->id, "claude"));
+    ev.key = ATOM_KEY_DOWN;
+    assert(rail_input(rail_w, &ev, open_panel));
+    assert(!strcmp(selected_provider(NULL)->id, "cursor"));
+    key_toggle_focus(open_panel->root, NULL);
+    assert(!open_panel->rail_focused);
+    assert(!rail_input(rail_w, &ev, open_panel));
+    assert(!strcmp(selected_provider(NULL)->id, "cursor"));
+    key_toggle_focus(open_panel->root, NULL);
+    assert(open_panel->rail_focused);
+
+    /* Wheel scroll passes through unused to the rail scroller. */
+    ev = (struct atom_canvas_input){
+        .type = ATOM_CANVAS_SCROLL, .axis = ATOM_VERTICAL, .delta = 48.0
+    };
+    assert(!rail_input(rail_w, &ev, open_panel));
+
+    /* Cycling with agents_next still switches cleanly. */
+    agents_next();
     assert(!strcmp(selected_provider(NULL)->id, "claude"));
     agents_next();
     assert(!strcmp(selected_provider(NULL)->id, "cursor"));
     assert(atom_win_render(win) != NULL);
 
-    /* Disabling a provider while open updates the tab bar to the remaining provider. */
+    /* Disabling a provider while open updates the rail to the remaining provider. */
     tam_jtree *cfg2 = tam_jtree_parse_strict(cfg_str, strlen(cfg_str), TAM_JTREE_OBJECT);
     update(cfg2);
     tam_jtree_put(cfg2);
-    assert(open_panel->tab_buttons.len == 1);
+    assert(open_panel->rail_rows_count == 1);
     assert(!strcmp(selected_provider(NULL)->id, "cursor"));
     assert(atom_win_render(win) != NULL);
+
+    /* Many agents populate a scrollable rail and render cleanly. */
+    for (int i = 0; i < 14; i++) {
+        OWNED char *path = format("%s/agent-%02d.json", dir, i);
+        OWNED char *body = format(
+            "{\"id\":\"agent-%02d\",\"name\":\"Agent %02d\",\"ready\":true,"
+            "\"totalPrompts\":%d,\"limits\":[{\"label\":\"5h window\",\"percent\":%.2f,"
+            "\"resetsAt\":\"2099-01-01T00:00:00Z\"}]}",
+            i, i, i + 1, (double)(i * 5) / 100.0);
+        put_file(path, body);
+    }
+    update(NULL);
+    assert(providers.len == 16);
+    assert(open_panel->rail_rows_count == 16);
+    assert(atom_win_render(win) != NULL);
+    assert(atom_geometry(open_panel->rail).h >= atom_widget_px(open_panel->rail, 16 * RAIL_ROW_H));
 
     atom_del(win);
     assert(open_panel == NULL);
@@ -253,6 +356,7 @@ static void test_lifecycle_and_panel(void)
     stop_agents();
     stop_agents(); /* double-stop must be safe */
     atom_shutdown();
+    remove_tree(tmp);
 
 }
 
@@ -397,9 +501,10 @@ static void test_absent_failed_and_stale_providers(void)
     update(NULL);
     assert(!visible());
 
-    atom_widget *win = atom_win_offscreen(400, 500, 120);
+    atom_widget *win = atom_win_offscreen(PANEL_WIDTH, 500, 120);
     assert(win != NULL);
     assert(build(win));
+    assert(open_panel->rail_rows_count == 0);
     assert(atom_win_render(win) != NULL);
 
     /* Failed/unauthenticated provider with local stats + stale limits provider. */

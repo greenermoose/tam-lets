@@ -29,24 +29,40 @@ enum {
     DEFAULT_REFRESH_SEC = 900,
     MIN_REFRESH_SEC = 30,
     MAX_REFRESH_SEC = 7 * 24 * 3600,
+    PANEL_WIDTH = 560,
+    DETAILS_FALLBACK_WIDTH = 380,
+    RAIL_WIDTH = 152,
+    RAIL_ROW_H = 32,
 };
+
+#define RAIL_UNSET SIZE_MAX
 
 enum update_kind { UPDATE_NONE = 0, UPDATE_LIMITS, UPDATE_NORMAL, UPDATE_FORCE };
 
 struct panel_view {
     atom_widget *root;
     atom_widget *win;
-    atom_widget *tab_slot;
-    atom_widget *tab_bar;
-    atom_widget *tab_sep;
+    atom_widget *main_row;
+    atom_widget *rail_slot;
+    atom_widget *rail_scroller;
+    atom_widget *rail;
+    atom_widget *rail_sep;
     atom_widget *details_host;
     atom_widget *details;
+    atom_widget *details_scroller;
     atom_widget *footer_slot;
     atom_widget *footer;
     atom_widget *footer_version;
     int anticipated_h;
-    tam_vec_t tab_buttons; /* atom_widget * */
-    tam_vec_t tab_keys;    /* char * */
+    bool rail_focused;
+    size_t rail_hover;
+    size_t rail_rows_count;
+    bool rail_pointed;
+    int rail_x, rail_y;
+    int rail_from_x, rail_from_y;
+    size_t rail_from;
+    atom_widget *rail_pressed;
+    size_t rail_pressed_at;
     int tick_timer;
 };
 
@@ -377,120 +393,233 @@ static atom_widget *meter_add(atom_widget *parent, double ratio, bool alarming,
     return canvas;
 }
 
-static void select_provider_index(int index)
+static void show_rail_row(const struct panel_view *view, size_t index)
+{
+    if (view && view->rail_scroller && index < providers.len) {
+        atom_scroller_region_show(view->rail_scroller, 0,
+            (int)index * RAIL_ROW_H, 1, RAIL_ROW_H);
+    }
+}
+
+static void select_provider_index(int index, bool reveal_rail)
 {
     if (!providers.len)
         return;
     int n = (int)providers.len;
     int wrapped = ((index % n) + n) % n;
     struct provider *p = provider_at((size_t)wrapped);
-    if (same_text(selected_id, p->id))
+    if (same_text(selected_id, p->id)) {
+        if (reveal_rail)
+            show_rail_row(open_panel, (size_t)wrapped);
         return;
+    }
     free(selected_id);
     selected_id = strdup(p->id);
     render_panel();
+    if (reveal_rail)
+        show_rail_row(open_panel, (size_t)wrapped);
     publish();
 }
 
-static void switch_clicked(atom_widget *button, void *data)
+static atom_color rail_dot_color(atom_widget *w, const struct provider *p)
 {
-    (void)button;
-    select_provider_index((int)(intptr_t)data);
+    double pct = 0.0;
+    char hex[8];
+    atom_color c = 0;
+    if (provider_remaining_pct(p, &pct)) {
+        remaining_color_hex(pct, hex);
+        if (atom_color_parse(hex, &c))
+            return c;
+    }
+    if (provider_balance_alarming(p))
+        return atom_widget_color(w, "danger");
+    return atom_widget_color(w, "muted");
 }
 
-static atom_widget *tab_at(const struct panel_view *view, size_t i)
+static void draw_rail(atom_widget *w, struct atom_surface *s,
+    struct atom_rect area, void *data)
 {
-    return *TAM_VEC_GET(&view->tab_buttons, atom_widget *, i);
-}
-
-static void clear_tabs(struct panel_view *view)
-{
-    for (size_t i = 0; i < view->tab_keys.len; i++)
-        free(*TAM_VEC_GET(&view->tab_keys, char *, i));
-    tam_vec_clear(&view->tab_keys);
-    tam_vec_clear(&view->tab_buttons);
-}
-
-static void panel_widget_hover(atom_widget *win, atom_widget *hover, void *data)
-{
-    (void)win;
     struct panel_view *view = data;
-    if (!view || view != open_panel || !hover)
+    if (!view || !providers.len)
         return;
-    for (atom_widget *w = hover; w; w = atom_parent(w)) {
-        for (size_t i = 0; i < view->tab_buttons.len; i++) {
-            if (tab_at(view, i) == w) {
-                select_provider_index((int)i);
-                return;
-            }
-        }
-    }
-}
+    size_t active_idx = 0;
+    selected_provider(&active_idx);
+    int pad = atom_widget_px(w, 12);
+    int corner = atom_widget_px(w, 4);
+    int bar_w = MAX(2, atom_widget_px(w, 4));
+    int bar_r = MAX(1, atom_widget_px(w, 2));
+    float dot_r = (float)MAX(2, atom_widget_px(w, 4));
+    int dot_gap = atom_widget_px(w, 8);
+    atom_color fg = atom_widget_color(w, "fg");
+    atom_color raised = atom_widget_color(w, "raised");
+    atom_color focus = atom_widget_color(w, "focus");
+    atom_color card = atom_widget_color(w, "card");
+    struct atom_font *font = atom_widget_font(w, ATOM_FONT_SANS, 13);
+    if (!font)
+        return;
 
-static bool tab_bar_matches(const struct panel_view *view)
-{
-    if (view->tab_keys.len != providers.len)
-        return false;
     for (size_t i = 0; i < providers.len; i++) {
-        const struct provider *item = provider_at(i);
-        const char *tab_key = *TAM_VEC_GET(&view->tab_keys, char *, i);
-        OWNED char *expected = format("%s\t%s", item->id, item->name);
-        if (!same_text(tab_key, expected))
-            return false;
+        int y0 = atom_widget_px(w, (int)i * RAIL_ROW_H);
+        int y1 = atom_widget_px(w, (int)(i + 1) * RAIL_ROW_H);
+        struct atom_rect r = { area.x, area.y + y0, area.w, y1 - y0 };
+        if (atom_rect_empty(atom_rect_intersect(r, s->clip)))
+            continue;
+        bool active = i == active_idx;
+        bool hovered = i == view->rail_hover;
+        if (active) {
+            atom_color fill = view->rail_focused ?
+                atom_color_mix(raised, focus, 56) : raised;
+            atom_draw_rrect(s, r, corner, fill);
+            atom_draw_rrect(s, (struct atom_rect){ r.x, r.y, bar_w, r.h },
+                bar_r, focus);
+        } else if (hovered) {
+            atom_draw_rrect(s, r, corner, card);
+        }
+        const struct provider *p = provider_at(i);
+        float mid_y = (float)r.y + (float)r.h * 0.5f;
+        float dot_cx = (float)(r.x + pad) + dot_r;
+        atom_draw_disc(s, dot_cx, mid_y, dot_r, rail_dot_color(w, p));
+        int text_x = r.x + pad + (int)ceilf(dot_r * 2.0f) + dot_gap;
+        int text_w = r.x + r.w - pad - text_x;
+        if (text_w > 0 && p->name && *p->name) {
+            int baseline = r.y + (r.h - font->line_h) / 2 + font->ascent;
+            atom_text_draw_fit(s, font, text_x, baseline,
+                p->name, strlen(p->name), text_w, fg);
+        }
     }
-    return true;
 }
 
-static void sync_tab_bar(struct panel_view *view, size_t active_idx)
+static size_t rail_hit(atom_widget *w, const struct atom_canvas_input *in)
 {
-    if (!providers.len) {
-        if (view->tab_bar) {
-            atom_del(view->tab_bar);
-            view->tab_bar = NULL;
-        }
-        if (view->tab_sep) {
-            atom_del(view->tab_sep);
-            view->tab_sep = NULL;
-        }
-        clear_tabs(view);
-        if (view->tab_slot)
-            atom_visible_set(view->tab_slot, false);
+    struct atom_rect area = atom_geometry(w);
+    if (in->x < 0 || in->y < 0 || in->x >= area.w || in->y >= area.h)
+        return RAIL_UNSET;
+    int row_h = MAX(1, atom_widget_px(w, RAIL_ROW_H));
+    size_t i = (size_t)(in->y / row_h);
+    return i < providers.len ? i : RAIL_UNSET;
+}
+
+/* The pointer is heading diagonally from the active rail row toward the
+ * details pane: at least 2 across for every 5 up or down, and not moving back
+ * left. Rows crossed on the way do not switch the displayed agent. */
+static bool rail_heading_right(const struct panel_view *view,
+    const struct atom_canvas_input *in, bool back, size_t active_idx)
+{
+    if (back || view->rail_from != active_idx)
+        return false;
+    return (in->x - view->rail_from_x) * 5 >= abs(in->y - view->rail_from_y) * 2;
+}
+
+static void rail_point(struct panel_view *view,
+    const struct atom_canvas_input *in, size_t at)
+{
+    if (in->type != ATOM_CANVAS_MOTION) {
+        view->rail_pointed = false;
+        view->rail_from = RAIL_UNSET;
         return;
     }
-    if (view->tab_slot)
-        atom_visible_set(view->tab_slot, true);
-    if (!tab_bar_matches(view)) {
-        if (view->tab_bar) {
-            atom_del(view->tab_bar);
-            view->tab_bar = NULL;
-        }
-        if (view->tab_sep) {
-            atom_del(view->tab_sep);
-            view->tab_sep = NULL;
-        }
-        clear_tabs(view);
-        view->tab_bar = atom_box_add(view->tab_slot, ATOM_HORIZONTAL);
-        if (view->tab_bar) {
-            atom_box_padding_set(view->tab_bar, 4);
-            atom_box_spacing_set(view->tab_bar, 4);
-            for (size_t i = 0; i < providers.len; i++) {
-                const struct provider *item = provider_at(i);
-                atom_widget *tab = applet_button(view->tab_bar, item->name,
-                    switch_clicked, (void *)(intptr_t)i);
-                if (tab) {
-                    atom_expand(tab, 1, 0);
-                    TAM_VEC_PUSH(&view->tab_buttons, atom_widget *, tab);
-                    TAM_VEC_PUSH(&view->tab_keys, char *,
-                        format("%s\t%s", item->id, item->name));
-                }
-            }
-        }
-        view->tab_sep = atom_separator_add(view->tab_slot);
+    bool moved = view->rail_pointed &&
+        (in->x != view->rail_x || in->y != view->rail_y);
+    bool back = view->rail_pointed && in->x < view->rail_x;
+    view->rail_pointed = true;
+    view->rail_x = in->x;
+    view->rail_y = in->y;
+    if (at == RAIL_UNSET || at >= providers.len)
+        return;
+    size_t active_idx = 0;
+    selected_provider(&active_idx);
+    if (at != active_idx) {
+        if (!moved || rail_heading_right(view, in, back, active_idx))
+            return;
+        select_provider_index((int)at, false);
     }
-    for (size_t i = 0; i < view->tab_buttons.len; i++) {
-        atom_widget *tab = tab_at(view, i);
-        atom_style(tab, i == active_idx ? "accent" : "flat");
+    view->rail_from = at;
+    view->rail_from_x = in->x;
+    view->rail_from_y = in->y;
+}
+
+static bool rail_input(atom_widget *w, const struct atom_canvas_input *in,
+    void *data)
+{
+    struct panel_view *view = data;
+    if (!view || view != open_panel)
+        return false;
+    switch (in->type) {
+    case ATOM_CANVAS_MOTION:
+    case ATOM_CANVAS_LEAVE: {
+        size_t at = in->type == ATOM_CANVAS_MOTION ? rail_hit(w, in) : RAIL_UNSET;
+        rail_point(view, in, at);
+        if (at != view->rail_hover) {
+            view->rail_hover = at;
+            atom_canvas_cursor_set(w, at == RAIL_UNSET ?
+                ATOM_CANVAS_CURSOR_DEFAULT : ATOM_CANVAS_CURSOR_POINTER);
+            atom_canvas_redraw(w);
+        }
+        return true;
     }
+    case ATOM_CANVAS_PRESS:
+        view->rail_pressed = in->button == ATOM_POINTER_LEFT ? w : NULL;
+        view->rail_pressed_at = rail_hit(w, in);
+        return true;
+    case ATOM_CANVAS_RELEASE: {
+        size_t at = rail_hit(w, in);
+        bool click = view->rail_pressed == w && at == view->rail_pressed_at &&
+            at != RAIL_UNSET && in->inside;
+        view->rail_pressed = NULL;
+        if (!click)
+            return true;
+        view->rail_focused = true;
+        view->rail_from = at;
+        view->rail_from_x = in->x;
+        view->rail_from_y = in->y;
+        atom_focus(w);
+        select_provider_index((int)at, false);
+        atom_canvas_redraw(w);
+        return true;
+    }
+    case ATOM_CANVAS_KEY:
+        if (!(view->rail_focused || atom_focused(w)) || in->mods != 0)
+            return false;
+        if (in->key == ATOM_KEY_UP) {
+            size_t idx = 0;
+            selected_provider(&idx);
+            select_provider_index((int)idx - 1, true);
+            return true;
+        }
+        if (in->key == ATOM_KEY_DOWN) {
+            agents_next();
+            return true;
+        }
+        return false;
+    default:
+        return false;
+    }
+}
+
+static void sync_rail(struct panel_view *view)
+{
+    if (!view || !view->rail_slot)
+        return;
+    if (!providers.len) {
+        view->rail_rows_count = 0;
+        view->rail_hover = RAIL_UNSET;
+        view->rail_from = RAIL_UNSET;
+        view->rail_pointed = false;
+        view->rail_pressed = NULL;
+        atom_visible_set(view->rail_slot, false);
+        return;
+    }
+    atom_visible_set(view->rail_slot, true);
+    if (view->rail && view->rail_rows_count != providers.len) {
+        view->rail_rows_count = providers.len;
+        if (view->rail_hover >= providers.len)
+            view->rail_hover = RAIL_UNSET;
+        if (view->rail_from >= providers.len)
+            view->rail_from = RAIL_UNSET;
+        atom_min_size(view->rail, RAIL_WIDTH, (int)providers.len * RAIL_ROW_H);
+    }
+    if (view->rail)
+        atom_canvas_redraw(view->rail);
 }
 
 static void refresh_clicked(atom_widget *button, void *unused)
@@ -513,7 +642,7 @@ static void key_prev(atom_widget *w, void *unused)
     (void)unused;
     size_t idx = 0;
     selected_provider(&idx);
-    select_provider_index((int)idx - 1);
+    select_provider_index((int)idx - 1, true);
 }
 
 static void key_next(atom_widget *w, void *unused)
@@ -528,6 +657,21 @@ static void key_refresh(atom_widget *w, void *unused)
     (void)w;
     (void)unused;
     agents_refresh();
+}
+
+static void key_toggle_focus(atom_widget *w, void *unused)
+{
+    (void)w;
+    (void)unused;
+    if (!open_panel || !providers.len)
+        return;
+    open_panel->rail_focused = !open_panel->rail_focused;
+    atom_widget *target = open_panel->rail_focused ?
+        open_panel->rail : open_panel->details_scroller;
+    if (target)
+        atom_focus(target);
+    if (open_panel->rail)
+        atom_canvas_redraw(open_panel->rail);
 }
 
 static char *hero_meta(const struct provider *p)
@@ -769,9 +913,7 @@ static void update_anticipated_size(struct panel_view *view, int64_t current_ms)
     }
     int probe_w = atom_geometry(view->details_host).w;
     if (probe_w <= 0)
-        probe_w = atom_geometry(view->root).w;
-    if (probe_w <= 0)
-        probe_w = (380 * scale120 + 60) / 120;
+        probe_w = (DETAILS_FALLBACK_WIDTH * scale120 + 60) / 120;
 
     int max_dev_h = 0;
     for (size_t i = 0; i < providers.len; i++) {
@@ -795,15 +937,15 @@ static void render_panel(void)
 {
     if (!open_panel)
         return;
-    size_t active_idx = 0;
-    const struct provider *p = selected_provider(&active_idx);
+    const struct provider *p = selected_provider(NULL);
     int64_t current_ms = wall_ms();
-    sync_tab_bar(open_panel, active_idx);
+    sync_rail(open_panel);
     sync_footer(open_panel, p);
 
     if (open_panel->details) {
         atom_del(open_panel->details);
         open_panel->details = NULL;
+        open_panel->details_scroller = NULL;
     }
     if (p && open_panel->anticipated_h <= 0)
         update_anticipated_size(open_panel, current_ms);
@@ -818,6 +960,7 @@ static void render_panel(void)
     atom_widget *scroller = atom_scroller_add(open_panel->details);
     if (!scroller)
         return;
+    open_panel->details_scroller = scroller;
     atom_expand(scroller, 1, 1);
     atom_scroller_keyboard_set(scroller, true);
     atom_widget *col = atom_box_add(scroller, ATOM_VERTICAL);
@@ -853,15 +996,9 @@ static void panel_destroyed(atom_widget *widget, void *data)
     (void)widget;
     struct panel_view *view = data;
     applet_timer_stop(&view->tick_timer);
-    if (view->win) {
-        atom_win_widget_hover_set(view->win, NULL, NULL);
-        view->win = NULL;
-    }
+    view->win = NULL;
     if (open_panel == view)
         open_panel = NULL;
-    clear_tabs(view);
-    tam_vec_free(&view->tab_buttons);
-    tam_vec_free(&view->tab_keys);
     free(view);
 }
 
@@ -880,33 +1017,68 @@ static bool build(atom_widget *parent)
     }
     view->root = root;
     view->win = atom_window(root);
-    view->tab_buttons = TAM_VEC_INIT(atom_widget *);
-    view->tab_keys = TAM_VEC_INIT(char *);
-    view->tab_slot = atom_box_add(root, ATOM_VERTICAL);
-    view->details_host = atom_box_add(root, ATOM_VERTICAL);
+    view->rail_hover = RAIL_UNSET;
+    view->rail_from = RAIL_UNSET;
+    view->rail_pressed_at = RAIL_UNSET;
+    view->main_row = atom_box_add(root, ATOM_HORIZONTAL);
     view->footer_slot = atom_box_add(root, ATOM_VERTICAL);
-    if (!view->tab_slot || !view->details_host || !view->footer_slot ||
+    if (!view->main_row || !view->footer_slot ||
         atom_on(root, ATOM_DESTROY, panel_destroyed, view) != 0) {
         atom_del(root);
         free(view);
         return false;
     }
-    atom_expand(view->tab_slot, 1, 0);
-    atom_box_padding_set(view->tab_slot, 0);
-    atom_box_spacing_set(view->tab_slot, 4);
+    atom_expand(view->main_row, 1, 1);
+    atom_box_padding_set(view->main_row, 0);
+    atom_box_spacing_set(view->main_row, 8);
+
+    view->rail_slot = atom_box_add(view->main_row, ATOM_HORIZONTAL);
+    view->details_host = atom_box_add(view->main_row, ATOM_VERTICAL);
+    if (!view->rail_slot || !view->details_host) {
+        atom_del(root);
+        free(view);
+        return false;
+    }
+    atom_expand(view->rail_slot, 0, 1);
+    atom_box_padding_set(view->rail_slot, 0);
+    atom_box_spacing_set(view->rail_slot, 8);
+
+    view->rail_scroller = atom_scroller_add(view->rail_slot);
+    view->rail_sep = atom_separator_add(view->rail_slot);
+    if (!view->rail_scroller || !view->rail_sep) {
+        atom_del(root);
+        free(view);
+        return false;
+    }
+    atom_expand(view->rail_scroller, 0, 1);
+    atom_min_size(view->rail_scroller, RAIL_WIDTH, 0);
+    view->rail = atom_canvas_add(view->rail_scroller, draw_rail, view);
+    if (!view->rail) {
+        atom_del(root);
+        free(view);
+        return false;
+    }
+    atom_canvas_input_set(view->rail, rail_input, view);
+    atom_canvas_cursor_set(view->rail, ATOM_CANVAS_CURSOR_DEFAULT);
+    atom_expand(view->rail, 1, 0);
+    atom_align(view->rail, ATOM_FILL, ATOM_START);
+
     atom_expand(view->details_host, 1, 1);
     atom_box_padding_set(view->details_host, 0);
     atom_box_spacing_set(view->details_host, 0);
     atom_expand(view->footer_slot, 1, 0);
     atom_box_padding_set(view->footer_slot, 0);
     atom_box_spacing_set(view->footer_slot, 0);
-    if (view->win)
-        atom_win_widget_hover_set(view->win, panel_widget_hover, view);
+
     atom_scope_key(root, 0, ATOM_KEY_H, key_prev, NULL);
     atom_scope_key(root, 0, ATOM_KEY_LEFT, key_prev, NULL);
+    atom_scope_key(root, 0, ATOM_KEY_K, key_prev, NULL);
     atom_scope_key(root, 0, ATOM_KEY_L, key_next, NULL);
     atom_scope_key(root, 0, ATOM_KEY_RIGHT, key_next, NULL);
+    atom_scope_key(root, 0, ATOM_KEY_J, key_next, NULL);
     atom_scope_key(root, 0, ATOM_KEY_R, key_refresh, NULL);
+    atom_scope_key(root, 0, ATOM_KEY_TAB, key_toggle_focus, NULL);
+    atom_scope_key(root, ATOM_MOD_SHIFT, ATOM_KEY_TAB, key_toggle_focus, NULL);
     open_panel = view;
     applet_timer_set(&view->tick_timer, PANEL_TICK_MS, panel_tick);
     rescan_usage_dir();
@@ -1001,7 +1173,7 @@ static void agents_next(void)
 {
     size_t index = 0;
     selected_provider(&index);
-    select_provider_index((int)index + 1);
+    select_provider_index((int)index + 1, true);
 }
 
 /* anchor shows why when tam-agent cannot start; the bar item is the dock's. */
@@ -1083,7 +1255,7 @@ const struct applet agents_applet = {
     .process = "tam-agents",
     .id = AGENTS_ID,
     .actions = "refresh,next",
-    .width = 400,
+    .width = PANEL_WIDTH,
     .settings = read_settings,
     .start = start_agents,
     .stop = stop_agents,
