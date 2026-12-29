@@ -31,7 +31,7 @@ Overflow. `serial` numbers the opening.
 | Message | Fields | Meaning |
 | --- | --- | --- |
 | `ready` | `version` `actions` | The answer to `hello` |
-| `item` | `icon` `text` `style` `shown` `color` | What the bar shows |
+| `item` | `icon` `text` `style` `shown` `color` `phase` | What the bar shows |
 | `panel` | `serial` `state` | See below |
 | `done` | | A `click` or `action` was received |
 | `changed` | | A file the dock reads was written; read it again |
@@ -39,7 +39,10 @@ Overflow. `serial` numbers the opening.
 
 `style` is `normal` or `alert`. `icon` and `text` are at most 128 bytes
 each. `color` is optional; when present it is `#rrggbb` for the bar item's
-foreground. The bar shows nothing before the first `item`.
+foreground. `phase` is optional; for tides it is `0`..`999` for the position
+in a low → high → low cycle (`0` = low, `250` = rising, `500` = high,
+`750` = falling), so the dock can draw a mini tide curve with a moving dot.
+The bar shows nothing before the first `item`.
 
 `state` is one of:
 

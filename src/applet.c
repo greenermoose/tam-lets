@@ -279,6 +279,21 @@ void applet_item_colored(const char *icon, const char *text, const char *style,
     }
 }
 
+void applet_item_phase(const char *icon, const char *text, const char *style,
+    bool shown, int phase) {
+    if (dock != NULL) {
+        if (phase >= 0 && phase <= 999) {
+            char buf[8];
+            snprintf(buf, sizeof buf, "%d", phase);
+            tam_link_send(dock, "item", "icon", icon, "text", text,
+                "style", style, "shown", shown ? "1" : "0",
+                "phase", buf, NULL);
+        } else {
+            applet_item(icon, text, style, shown);
+        }
+    }
+}
+
 void applet_item(const char *icon, const char *text, const char *style,
     bool shown) {
     applet_item_colored(icon, text, style, shown, NULL);

@@ -28,11 +28,6 @@
 #define CACHE_FILE "tides-cache.json"
 #define WEATHER_CACHE "weather-cache.json"
 #define WAVE "\xf3\xb0\x9e\x8d" /* U+F078D, nf-md-waves */
-#define BAR_GAP "\xe2\x80\x8a"  /* U+200A, hair space */
-#define TIDE_RISING  "\xe2\x96\x82" BAR_GAP "\xe2\x96\x85" BAR_GAP "\xe2\x96\x88" /* ▂ ▅ █ */
-#define TIDE_HIGH    "\xe2\x96\x85" BAR_GAP "\xe2\x96\x88" BAR_GAP "\xe2\x96\x85" /* ▅ █ ▅ */
-#define TIDE_FALLING "\xe2\x96\x88" BAR_GAP "\xe2\x96\x85" BAR_GAP "\xe2\x96\x82" /* █ ▅ ▂ */
-#define TIDE_LOW     "\xe2\x96\x85" BAR_GAP "\xe2\x96\x82" BAR_GAP "\xe2\x96\x85" /* ▅ ▂ ▅ */
 #define M_TO_FT 3.280839895
 #define STATION_KM 25.0 /* farther than this, a station is not the place */
 enum { REPORT_LIMIT = 256 * 1024, SEARCH_LIMIT = 64 * 1024, CACHE_LIMIT = 320 * 1024, WEATHER_LIMIT = 1024 * 1024,
@@ -80,7 +75,7 @@ static size_t event_count;
 static int64_t due; /* monotonic ms of the next request, or 0 */
 static int due_timer, minute_timer;
 static int turn_fd = -1; /* fires at the next wall-clock minute to refresh the bar */
-static const char *last_icon;
+static int last_phase = -2;
 static char *last_text;
 static unsigned retries;
 static bool offline, failed;
@@ -366,19 +361,21 @@ static char *clock_text(int64_t t)
     return format("%02d:%02d", local.tm_hour, local.tm_min);
 }
 
-/* Four equal-quarter phases across each half-cycle between turning points. */
-static const char *bar_icon(int64_t now)
+/* Position in a full low -> high -> low tide cycle as 0..999 (0 = low,
+ * 250 = rising mid-tide, 500 = high, 750 = falling mid-tide), or -1 when
+ * now is not bracketed by turning points. */
+static int bar_phase(int64_t now)
 {
     for (size_t i = 0; i + 1 < event_count; i++) {
         if (now < events[i].t || now > events[i + 1].t) continue;
         int64_t span = events[i + 1].t - events[i].t;
         if (span <= 0) continue;
         double f = (double)(now - events[i].t) / (double)span;
-        if (f < 0.25) return events[i].high ? TIDE_HIGH : TIDE_LOW;
-        if (f >= 0.75) return events[i + 1].high ? TIDE_HIGH : TIDE_LOW;
-        return events[i + 1].high ? TIDE_RISING : TIDE_FALLING;
+        if (events[i].high)
+            return (int)lround(500.0 + f * 500.0) % 1000;
+        return (int)lround(f * 500.0) % 1000;
     }
-    return WAVE;
+    return -1;
 }
 
 /* Current tide height (e.g. "+0.2m"), or nothing when now is not covered. */
@@ -387,18 +384,19 @@ static char *bar_text(int64_t now)
     return height_text(height_at(now), true, true);
 }
 
-/* Tell the dock the current tide phase icon and height, skipping duplicate
- * updates, and wait for the next wall-clock minute. The wait is on the wall
- * clock, so it also ends when the computer wakes or the clock is set. */
+/* Tell the dock the current tide cycle phase (for the mini wave icon, with
+ * WAVE as fallback) and height, skipping duplicate updates, and wait for
+ * the next wall-clock minute. The wait is on the wall clock, so it also
+ * ends when the computer wakes or the clock is set. */
 static void publish(void)
 {
     tzset(); /* the time zone can have changed */
     const int64_t now = wall_ms() / 1000;
-    const char *icon = bar_icon(now);
+    const int phase = bar_phase(now);
     OWNED char *text = bar_text(now);
-    if (text && (!same_text(last_icon, icon) || !same_text(last_text, text))) {
-        applet_item(icon, text, "normal", true);
-        last_icon = icon;
+    if (text && (last_phase != phase || !same_text(last_text, text))) {
+        applet_item_phase(WAVE, text, "normal", true, phase);
+        last_phase = phase;
         free(last_text);
         last_text = text;
         text = NULL;
@@ -1439,7 +1437,7 @@ static void stop_tides(void)
     CLEAR(&weather_cache, free);
     CLEAR(&station_id, free);
     CLEAR(&station_name, free);
-    last_icon = NULL;
+    last_phase = -2;
     CLEAR(&last_text, free);
     source = SOURCE_UNKNOWN;
 }

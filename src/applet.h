@@ -44,6 +44,9 @@ void applet_item(const char *icon, const char *text, const char *style,
 /* Same as applet_item, with an optional "#rrggbb" foreground colour. */
 void applet_item_colored(const char *icon, const char *text, const char *style,
     bool shown, const char *color);
+/* Same as applet_item, with an optional tide-cycle phase 0..999 (or -1). */
+void applet_item_phase(const char *icon, const char *text, const char *style,
+    bool shown, int phase);
 /* Ask the dock to replace these keys of the applet's entry in settings.json,
  * which only the dock writes. values is borrowed. False when nothing was
  * sent; otherwise settings and saved follow. */
