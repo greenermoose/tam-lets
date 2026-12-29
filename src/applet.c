@@ -160,7 +160,7 @@ static bool build_panel(const tam_link_msg_t *msg) {
     atom_box_spacing_set(body, 4);
     atom_expand(body, 1, 1);
     if (tam_link_long(msg, "back", 0, 1, 0) != 0) {
-        atom_on(atom_button_add(body, self->back != NULL ? self->back : "Back to Overflow"), ATOM_CLICKED, back, NULL);
+        atom_on(atom_button_add(body, "Back to System"), ATOM_CLICKED, back, NULL);
     }
     atom_win_hover_set(panel.window, panel_hover, NULL);
     atom_win_click_set(panel.window, panel_clicked, NULL);

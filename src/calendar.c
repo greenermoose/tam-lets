@@ -2070,7 +2070,6 @@ const struct applet calendar_applet = {
 	.process = "tam-calendar",
 	.id = CLOCK_ID,
 	.actions = "",
-	.back = "Back to Clock",
     .popup_look = true,
 	.width = 400,
 	.settings = calendar_settings,

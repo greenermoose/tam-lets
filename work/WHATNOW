@@ -3,9 +3,12 @@ WHATNOW
 What tam-lets is doing now and what comes next. Read this first.
 Revise it at the end of every session (work/README-work).
 
-Updated: 2026-12-28, with W10
+Updated: 2026-12-28, with W11
 
 STATE
+
+  0.4.1 on dev (W11): the way back from a panel says Back to System. The
+  dock of tam-twig 0.5.0 has a gear in the place of Overflow.
 
   0.4.0 on dev (W10): weather, tides and agents send words with their
   icon, for the Glance dock in tam-twig. Install the two together.

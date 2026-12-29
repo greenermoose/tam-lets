@@ -16,9 +16,6 @@ struct applet {
     int width;            /* least panel width, logical */
     /* Draw the panel as the dock draws a popup: a card to its edges. */
     bool popup_look;
-    /* The button of a panel opened from inside the dock's popup. NULL says
-     * "Back to Overflow". */
-    const char *back;
 
     /* The applet's entry in the dock's settings.json, borrowed: once before
      * start, and again when it changes. NULL when it has no settings. */
