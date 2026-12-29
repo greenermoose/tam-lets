@@ -26,3 +26,8 @@ CHECKED
 HANDOFF
 
   Installed in ~/.local on bosgame. It runs when the dock starts again.
+  Fred: "install tam-lets 0.4.2 on slowhp too". Built there from source, and
+  the tests of tides, weather, agents and the connection pass on Alpine.
+  In ~/.local on slowhp, with a copy of its tam-dock 0.4.83 beside it: a dock
+  starts the tam-lets in its own folder. lets-off.sh there undoes both.
+  Remove both when slowhp gets a Tamlinux version with 0.4.2, or they hide it.
