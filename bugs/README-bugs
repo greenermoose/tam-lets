@@ -83,5 +83,7 @@ IN THIS REPOSITORY
   Core features: the connection to tam-dock, and each applet's item,
   panel, settings and cache.
 
-  Index: no bugs recorded yet. Add one line per bug: its file name and
-  title. Read the record for its status; the index does not repeat it.
+  Index: add one line per bug: its file name and title. Read the record
+  for its status; the index does not repeat it.
+
+  B1-timers-double.md  Timers double each time they fire
