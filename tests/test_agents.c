@@ -215,30 +215,87 @@ static void test_lifecycle_and_panel(void)
     struct atom_rect ver_geom = atom_geometry(open_panel->footer_version);
     assert(ver_geom.w > 0 && ver_geom.x > ftr_geom.x + ftr_geom.w / 2);
 
-    /* Status dot colors match remaining-% ramp, danger balance, and muted fallback. */
-    atom_color dot_claude = rail_dot_color(open_panel->rail, provider_at(0));
-    atom_color dot_cursor = rail_dot_color(open_panel->rail, provider_at(1));
-    atom_color expected_claude = 0, expected_cursor = 0;
+    /* Status dot colors & period columns: shortest time-out first, aligned in
+     * col 0 (<1 day), col 1 (week), col 2 (month), with danger/muted fallback. */
+    struct rail_dot dots[RAIL_MAX_DOTS];
+    atom_color expected = 0;
     char hex[8];
+    assert(rail_provider_dots(open_panel->rail, provider_at(0), dots, RAIL_MAX_DOTS) == 1);
     remaining_color_hex(8.0, hex);
-    assert(atom_color_parse(hex, &expected_claude) && dot_claude == expected_claude);
+    assert(atom_color_parse(hex, &expected) && dots[0].color == expected && dots[0].col == 0);
+    assert(rail_provider_dots(open_panel->rail, provider_at(1), dots, RAIL_MAX_DOTS) == 1);
     remaining_color_hex(60.0, hex);
-    assert(atom_color_parse(hex, &expected_cursor) && dot_cursor == expected_cursor);
+    assert(atom_color_parse(hex, &expected) && dots[0].color == expected && dots[0].col == 2);
+
+    const char *grok_s =
+        "{\"id\":\"grok\",\"name\":\"Grok Build\",\"limits\":["
+        "{\"label\":\"Monthly (billing cycle)\",\"percent\":0.54,\"resetsAt\":\"2099-01-06T13:38:00Z\"},"
+        "{\"label\":\"Auto usage (billing cycle)\",\"percent\":0.50,\"resetsAt\":\"2099-01-06T13:38:00Z\"},"
+        "{\"label\":\"API usage (billing cycle)\",\"percent\":1.0,\"resetsAt\":\"2099-01-06T13:38:00Z\"}]}";
+    const char *agy_s =
+        "{\"id\":\"antigravity\",\"name\":\"Antigravity\",\"limits\":["
+        "{\"label\":\"Gemini (Weekly)\",\"title\":\"Gemini Weekly\",\"percent\":0.71,\"resetsAt\":\"2099-01-01T00:00:00Z\"},"
+        "{\"label\":\"Gemini (5-hour)\",\"title\":\"Gemini 5-hour\",\"percent\":0.01,\"resetsAt\":\"2099-01-01T00:00:00Z\"},"
+        "{\"label\":\"Claude & GPT (Weekly)\",\"title\":\"Claude & GPT Weekly\",\"percent\":0.0,\"resetsAt\":\"\"},"
+        "{\"label\":\"Claude & GPT (5-hour)\",\"title\":\"Claude & GPT 5-hour\",\"percent\":0.90,\"resetsAt\":\"2099-01-01T00:00:00Z\"}]}";
     const char *bal_only_s =
         "{\"id\":\"bal\",\"name\":\"Bal\",\"limits\":[],"
         "\"balance\":{\"remaining\":1.0,\"funded\":50.0,\"spent\":49.0,\"currency\":\"USD\"}}";
     const char *plain_s =
         "{\"id\":\"plain\",\"name\":\"Plain\",\"totalPrompts\":3,\"limits\":[]}";
+    tam_jtree *grok_d = tam_jtree_parse_strict(grok_s, strlen(grok_s), TAM_JTREE_OBJECT);
+    tam_jtree *agy_d = tam_jtree_parse_strict(agy_s, strlen(agy_s), TAM_JTREE_OBJECT);
     tam_jtree *bal_d = tam_jtree_parse_strict(bal_only_s, strlen(bal_only_s), TAM_JTREE_OBJECT);
     tam_jtree *plain_d = tam_jtree_parse_strict(plain_s, strlen(plain_s), TAM_JTREE_OBJECT);
+    struct provider *p_grok = provider_build(grok_d, NULL, 0, wall_ms());
+    struct provider *p_agy = provider_build(agy_d, NULL, 0, wall_ms());
     struct provider *p_bal = provider_build(bal_d, NULL, 0, wall_ms());
     struct provider *p_plain = provider_build(plain_d, NULL, 0, wall_ms());
-    assert(rail_dot_color(open_panel->rail, p_bal) ==
-        atom_widget_color(open_panel->rail, "danger"));
-    assert(rail_dot_color(open_panel->rail, p_plain) ==
-        atom_widget_color(open_panel->rail, "muted"));
+
+    /* Antigravity limits are stably sorted shortest-first (5-hour before Weekly). */
+    assert(p_agy->limits.len == 4);
+    assert(!strcmp(TAM_VEC_GET(&p_agy->limits, struct limit_window, 0)->title, "Gemini 5-hour"));
+    assert(!strcmp(TAM_VEC_GET(&p_agy->limits, struct limit_window, 1)->title, "Claude & GPT 5-hour"));
+    assert(!strcmp(TAM_VEC_GET(&p_agy->limits, struct limit_window, 2)->title, "Gemini Weekly"));
+    assert(!strcmp(TAM_VEC_GET(&p_agy->limits, struct limit_window, 3)->title, "Claude & GPT Weekly"));
+
+    assert(rail_provider_dots(open_panel->rail, p_grok, dots, RAIL_MAX_DOTS) == 3);
+    remaining_color_hex(46.0, hex);
+    assert(atom_color_parse(hex, &expected) && dots[0].color == expected && dots[0].col == 2);
+    remaining_color_hex(50.0, hex);
+    assert(atom_color_parse(hex, &expected) && dots[1].color == expected && dots[1].col == 2);
+    remaining_color_hex(0.0, hex);
+    assert(atom_color_parse(hex, &expected) && dots[2].color == expected && dots[2].col == 2);
+
+    assert(rail_provider_dots(open_panel->rail, p_agy, dots, RAIL_MAX_DOTS) == 4);
+    remaining_color_hex(99.0, hex);
+    assert(atom_color_parse(hex, &expected) && dots[0].color == expected && dots[0].col == 0);
+    remaining_color_hex(10.0, hex);
+    assert(atom_color_parse(hex, &expected) && dots[1].color == expected && dots[1].col == 0);
+    remaining_color_hex(29.0, hex);
+    assert(atom_color_parse(hex, &expected) && dots[2].color == expected && dots[2].col == 1);
+    remaining_color_hex(100.0, hex);
+    assert(atom_color_parse(hex, &expected) && dots[3].color == expected && dots[3].col == 1);
+
+    /* Column slot sizing accommodates multiple dots per column (2 short, 2 weekly, 3 monthly). */
+    struct provider *col_provs[] = { p_agy, p_grok };
+    const tam_vec_t col_list = {
+        .data = col_provs, .len = 2, .cap = 2, .elem_size = sizeof *col_provs
+    };
+    size_t slots[RAIL_DOT_COLS] = {0};
+    rail_col_slots(&col_list, slots);
+    assert(slots[0] == 2 && slots[1] == 2 && slots[2] == 3);
+
+    assert(rail_provider_dots(open_panel->rail, p_bal, dots, RAIL_MAX_DOTS) == 1 &&
+        dots[0].color == atom_widget_color(open_panel->rail, "danger") && dots[0].col == 0);
+    assert(rail_provider_dots(open_panel->rail, p_plain, dots, RAIL_MAX_DOTS) == 1 &&
+        dots[0].color == atom_widget_color(open_panel->rail, "muted") && dots[0].col == 0);
+    provider_free(p_grok);
+    provider_free(p_agy);
     provider_free(p_bal);
     provider_free(p_plain);
+    tam_jtree_put(grok_d);
+    tam_jtree_put(agy_d);
     tam_jtree_put(bal_d);
     tam_jtree_put(plain_d);
 
@@ -264,6 +321,14 @@ static void test_lifecycle_and_panel(void)
     assert(atom_win_render(win) != NULL);
     int height_cursor = atom_widget_content_height(open_panel->root, PANEL_WIDTH);
     assert(height_cursor == height_claude);
+
+    /* Moving into the key region below the last row does not switch or hit an agent. */
+    ev = (struct atom_canvas_input){
+        .type = ATOM_CANVAS_MOTION, .x = 20, .y = 2 * row_h + 10, .inside = true
+    };
+    assert(rail_hit(rail_w, &ev) == RAIL_UNSET);
+    assert(rail_input(rail_w, &ev, open_panel));
+    assert(!strcmp(selected_provider(NULL)->id, "cursor"));
 
     /* Leaving the rail keeps the hovered provider active. */
     ev = (struct atom_canvas_input){ .type = ATOM_CANVAS_LEAVE, .inside = false };

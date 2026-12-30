@@ -32,7 +32,10 @@ enum {
     PANEL_WIDTH = 560,
     DETAILS_FALLBACK_WIDTH = 380,
     RAIL_WIDTH = 152,
-    RAIL_ROW_H = 32,
+    RAIL_ROW_H = 44,
+    RAIL_KEY_H = 104,
+    RAIL_MAX_DOTS = 16,
+    RAIL_DOT_COLS = 3,
 };
 
 #define RAIL_UNSET SIZE_MAX
@@ -426,19 +429,157 @@ static void select_provider_index(int index, bool reveal_rail)
     publish();
 }
 
-static atom_color rail_dot_color(atom_widget *w, const struct provider *p)
+static atom_color limit_dot_color(atom_widget *w, const struct limit_window *lim)
 {
-    double pct = 0.0;
     char hex[8];
     atom_color c = 0;
-    if (provider_remaining_pct(p, &pct)) {
-        remaining_color_hex(pct, hex);
+    if (lim && isfinite(lim->percent)) {
+        double rem = CLAMP(1.0 - lim->percent, 0.0, 1.0) * 100.0;
+        remaining_color_hex(rem, hex);
         if (atom_color_parse(hex, &c))
             return c;
     }
-    if (provider_balance_alarming(p))
-        return atom_widget_color(w, "danger");
     return atom_widget_color(w, "muted");
+}
+
+struct rail_dot {
+    atom_color color;
+    int col; /* 0: <1 day, 1: week, 2: month / other */
+};
+
+static int rail_dot_col(enum limit_period period)
+{
+    if (period == LIMIT_PERIOD_SHORT)
+        return 0;
+    if (period == LIMIT_PERIOD_WEEKLY)
+        return 1;
+    return 2;
+}
+
+static size_t rail_provider_dots(atom_widget *w, const struct provider *p,
+    struct rail_dot *out, size_t cap)
+{
+    size_t n = 0;
+    if (p) {
+        for (size_t i = 0; i < p->limits.len && n < cap; i++) {
+            const struct limit_window *lim =
+                TAM_VEC_GET(&p->limits, struct limit_window, i);
+            if (isfinite(lim->percent)) {
+                out[n].color = limit_dot_color(w, lim);
+                out[n].col = rail_dot_col(lim->period);
+                n++;
+            }
+        }
+    }
+    if (n == 0 && cap > 0) {
+        out[n].color = provider_balance_alarming(p) ?
+            atom_widget_color(w, "danger") :
+            atom_widget_color(w, "muted");
+        out[n].col = 0;
+        n++;
+    }
+    return n;
+}
+
+static void rail_col_slots(const tam_vec_t *list, size_t slots[RAIL_DOT_COLS])
+{
+    for (int c = 0; c < RAIL_DOT_COLS; c++)
+        slots[c] = 1;
+    for (size_t i = 0; list && i < list->len; i++) {
+        const struct provider *p = *TAM_VEC_GET(list, struct provider *, i);
+        size_t counts[RAIL_DOT_COLS] = {0};
+        for (size_t j = 0; p && j < p->limits.len; j++) {
+            const struct limit_window *lim =
+                TAM_VEC_GET(&p->limits, struct limit_window, j);
+            if (isfinite(lim->percent))
+                counts[rail_dot_col(lim->period)]++;
+        }
+        for (int c = 0; c < RAIL_DOT_COLS; c++) {
+            if (counts[c] > slots[c])
+                slots[c] = counts[c];
+        }
+    }
+}
+
+static void draw_rail_key(atom_widget *w, struct atom_surface *s,
+    struct atom_rect area, int pad, float dot_r,
+    const float col_x[RAIL_DOT_COLS], const float col_w[RAIL_DOT_COLS])
+{
+    int key_y = area.y + atom_widget_px(w, (int)providers.len * RAIL_ROW_H);
+    int key_h = atom_widget_px(w, RAIL_KEY_H);
+    struct atom_rect key_r = { area.x, key_y, area.w, key_h };
+    if (atom_rect_empty(atom_rect_intersect(key_r, s->clip)))
+        return;
+    struct atom_font *key_font = atom_widget_font(w, ATOM_FONT_SANS, 11);
+    if (!key_font)
+        return;
+
+    static const char *const labels[RAIL_DOT_COLS] = {
+        "< 1 day", "Weekly", "Monthly"
+    };
+    int text_x = area.x + pad;
+    int right_x = area.x + area.w - pad;
+    int line_w = MAX(1, atom_widget_px(w, 1));
+    int bar_y = key_y + atom_widget_px(w, 8);
+    int tick = atom_widget_px(w, 6);
+    int lbl_gap = atom_widget_px(w, 4);
+    int row_step = key_font->line_h + atom_widget_px(w, 2);
+
+    atom_color muted = atom_widget_color(w, "muted");
+    atom_color surface = atom_widget_color(w, "surface");
+    atom_color line_c = atom_color_mix(surface, muted, 165);
+
+    int stem_x[RAIL_DOT_COLS];
+    int max_lbl_w = 0;
+    for (int c = 0; c < RAIL_DOT_COLS; c++) {
+        stem_x[c] = text_x + (int)llroundf(col_x[c] + dot_r) - line_w / 2;
+        int lw = atom_text_width(key_font, labels[c], strlen(labels[c]));
+        if (lw > max_lbl_w)
+            max_lbl_w = lw;
+        int bx = text_x + (int)llroundf(col_x[c]);
+        int bw = (int)llroundf(col_w[c]);
+        if (bx < right_x && bw > 0) {
+            if (bx + bw > right_x)
+                bw = right_x - bx;
+            atom_draw_fill(s, (struct atom_rect){ bx, bar_y, bw, line_w }, line_c);
+        }
+    }
+
+    int base_lx = right_x - max_lbl_w;
+    int min_lx = stem_x[RAIL_DOT_COLS - 1] + tick + lbl_gap;
+    if (base_lx < min_lx)
+        base_lx = min_lx;
+
+    int rows_y = bar_y + line_w + atom_widget_px(w, 4);
+    for (int k = 0; k < RAIL_DOT_COLS; k++) {
+        int c = RAIL_DOT_COLS - 1 - k;
+        int row_y = rows_y + k * row_step;
+        int elbow_y = row_y + key_font->ascent - key_font->ascent / 3;
+        if (stem_x[c] < right_x) {
+            atom_draw_fill(s, (struct atom_rect){
+                stem_x[c], bar_y, line_w, elbow_y - bar_y + line_w
+            }, line_c);
+        }
+        int lx = MAX(base_lx, stem_x[c] + tick + lbl_gap);
+        int leader_w = (lx - lbl_gap) - stem_x[c];
+        if (leader_w > 0 && stem_x[c] < right_x) {
+            if (stem_x[c] + leader_w > right_x)
+                leader_w = right_x - stem_x[c];
+            atom_draw_fill(s, (struct atom_rect){
+                stem_x[c], elbow_y, leader_w, line_w
+            }, line_c);
+        }
+        if (lx < right_x) {
+            atom_text_draw_fit(s, key_font, lx, row_y + key_font->ascent,
+                labels[c], strlen(labels[c]), right_x - lx, muted);
+        }
+    }
+
+    int cap_y = rows_y + RAIL_DOT_COLS * row_step + atom_widget_px(w, 4);
+    if (text_x < right_x) {
+        atom_text_draw_fit(s, key_font, text_x, cap_y + key_font->ascent,
+            "Token limits", 12, right_x - text_x, line_c);
+    }
 }
 
 static void draw_rail(atom_widget *w, struct atom_surface *s,
@@ -454,7 +595,19 @@ static void draw_rail(atom_widget *w, struct atom_surface *s,
     int bar_w = MAX(2, atom_widget_px(w, 4));
     int bar_r = MAX(1, atom_widget_px(w, 2));
     float dot_r = (float)MAX(2, atom_widget_px(w, 4));
-    int dot_gap = atom_widget_px(w, 8);
+    int intra_gap = atom_widget_px(w, 4);
+    int col_gap = atom_widget_px(w, 12);
+    int row_gap = atom_widget_px(w, 5);
+    int dot_d = (int)ceilf(dot_r * 2.0f);
+    float dot_step = dot_r * 2.0f + (float)intra_gap;
+    size_t col_slots[RAIL_DOT_COLS];
+    rail_col_slots(&providers, col_slots);
+    float col_x[RAIL_DOT_COLS], col_w[RAIL_DOT_COLS];
+    for (int c = 0; c < RAIL_DOT_COLS; c++) {
+        col_w[c] = (float)col_slots[c] * (dot_r * 2.0f) +
+            (float)(col_slots[c] > 0 ? col_slots[c] - 1 : 0) * (float)intra_gap;
+        col_x[c] = c == 0 ? 0.0f : col_x[c - 1] + col_w[c - 1] + (float)col_gap;
+    }
     atom_color fg = atom_widget_color(w, "fg");
     atom_color raised = atom_widget_color(w, "raised");
     atom_color focus = atom_widget_color(w, "focus");
@@ -462,6 +615,7 @@ static void draw_rail(atom_widget *w, struct atom_surface *s,
     struct atom_font *font = atom_widget_font(w, ATOM_FONT_SANS, 13);
     if (!font)
         return;
+    int content_h = font->line_h + row_gap + dot_d;
 
     for (size_t i = 0; i < providers.len; i++) {
         int y0 = atom_widget_px(w, (int)i * RAIL_ROW_H);
@@ -481,17 +635,29 @@ static void draw_rail(atom_widget *w, struct atom_surface *s,
             atom_draw_rrect(s, r, corner, card);
         }
         const struct provider *p = provider_at(i);
-        float mid_y = (float)r.y + (float)r.h * 0.5f;
-        float dot_cx = (float)(r.x + pad) + dot_r;
-        atom_draw_disc(s, dot_cx, mid_y, dot_r, rail_dot_color(w, p));
-        int text_x = r.x + pad + (int)ceilf(dot_r * 2.0f) + dot_gap;
+        int top_y = r.y + (r.h - content_h) / 2;
+        int text_x = r.x + pad;
         int text_w = r.x + r.w - pad - text_x;
         if (text_w > 0 && p->name && *p->name) {
-            int baseline = r.y + (r.h - font->line_h) / 2 + font->ascent;
+            int baseline = top_y + font->ascent;
             atom_text_draw_fit(s, font, text_x, baseline,
                 p->name, strlen(p->name), text_w, fg);
         }
+        struct rail_dot dots[RAIL_MAX_DOTS];
+        size_t dot_count = rail_provider_dots(w, p, dots, RAIL_MAX_DOTS);
+        float dot_cy = (float)(top_y + font->line_h + row_gap) + dot_r;
+        float max_x = (float)(r.x + r.w - pad);
+        size_t seen[RAIL_DOT_COLS] = {0};
+        for (size_t d = 0; d < dot_count; d++) {
+            int col = dots[d].col;
+            size_t slot = seen[col]++;
+            float dot_cx = (float)text_x + col_x[col] + dot_r + (float)slot * dot_step;
+            if (dot_cx + dot_r > max_x)
+                continue;
+            atom_draw_disc(s, dot_cx, dot_cy, dot_r, dots[d].color);
+        }
     }
+    draw_rail_key(w, s, area, pad, dot_r, col_x, col_w);
 }
 
 static size_t rail_hit(atom_widget *w, const struct atom_canvas_input *in)
@@ -621,7 +787,8 @@ static void sync_rail(struct panel_view *view)
             view->rail_hover = RAIL_UNSET;
         if (view->rail_from >= providers.len)
             view->rail_from = RAIL_UNSET;
-        atom_min_size(view->rail, RAIL_WIDTH, (int)providers.len * RAIL_ROW_H);
+        atom_min_size(view->rail, RAIL_WIDTH,
+            (int)providers.len * RAIL_ROW_H + RAIL_KEY_H);
     }
     if (view->rail)
         atom_canvas_redraw(view->rail);

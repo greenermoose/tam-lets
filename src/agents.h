@@ -10,7 +10,7 @@
 
 #include <tam.h>
 
-#define AGENTS_VERSION "2.0.12"
+#define AGENTS_VERSION "2.0.13"
 
 enum { AGENTS_JSON_LIMIT = 262144, MAX_MODEL_ROWS = 4 };
 

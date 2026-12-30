@@ -500,6 +500,17 @@ static void read_limits(struct provider *p, tam_jtree *record, int64_t current_m
         };
         tam_vec_push(&p->limits, &w);
     }
+    /* Shortest time-out first, preserving collector order within the same period. */
+    for (size_t i = 1; i < p->limits.len; i++) {
+        struct limit_window key = *TAM_VEC_GET(&p->limits, struct limit_window, i);
+        size_t j = i;
+        while (j > 0 && TAM_VEC_GET(&p->limits, struct limit_window, j - 1)->period > key.period) {
+            *TAM_VEC_GET(&p->limits, struct limit_window, j) =
+                *TAM_VEC_GET(&p->limits, struct limit_window, j - 1);
+            j--;
+        }
+        *TAM_VEC_GET(&p->limits, struct limit_window, j) = key;
+    }
     tam_jtree *balance = tam_jtree_object_get(record, "balance");
     const double remaining = tam_jtree_num(balance, "remaining", -1.0);
     if (tam_jtree_is_type(balance, TAM_JTREE_OBJECT) && isfinite(remaining) &&
