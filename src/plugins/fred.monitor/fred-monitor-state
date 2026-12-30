@@ -1,4 +1,4 @@
-#!/usr/bin/lua
+#!/usr/bin/lua5.5
 -- fred-monitor-state -- Emit enriched monitor facts, geometry, and DDC brightness as JSON.
 -- Part of fred.monitor (GPL-3.0-or-later). Emits { focusedMonitor, displays }.
 local M = {}
@@ -373,7 +373,7 @@ local function load_backend()
   end
   _backend = { path = backend_path }
   function _backend.run(op, payload)
-    local argv = { "/usr/bin/lua", "-E", backend_path, op }
+    local argv = { "/usr/bin/lua5.5", "-E", backend_path, op }
     if payload ~= nil then
       if type(payload) == "table" then
         for _, item in ipairs(payload) do argv[#argv + 1] = tostring(item) end

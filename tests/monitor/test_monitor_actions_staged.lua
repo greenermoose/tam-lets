@@ -78,7 +78,7 @@ else
 end
 ]==]
 
-local FAKE_PANE_OUTPUT = [==[#!/usr/bin/lua
+local FAKE_PANE_OUTPUT = [==[#!/usr/bin/lua5.5
 local runtime = os.getenv("XDG_RUNTIME_DIR") or "/tmp"
 local state_path = runtime .. "/fake-state.lua"
 local f = loadfile(state_path)
@@ -205,11 +205,11 @@ T("dpms off wake and unknown output on fake backend", function()
   local s = stage()
   local env = installed_env(s, true)
   local function backend_dpms(name, action)
-    return H.run({ "/usr/bin/lua", "-E", s.host .. "/compositor_backend.lua", "dpms", name, action },
+    return H.run({ "/usr/bin/lua5.5", "-E", s.host .. "/compositor_backend.lua", "dpms", name, action },
       { env = env, cwd = s.cwd, timeout = 5 })
   end
   local function monitors()
-    local r = H.run({ "/usr/bin/lua", "-E", s.host .. "/compositor_backend.lua", "monitors-all" },
+    local r = H.run({ "/usr/bin/lua5.5", "-E", s.host .. "/compositor_backend.lua", "monitors-all" },
       { env = env, cwd = s.cwd, timeout = 5 })
     H.eq(r.code, 0, r.out .. r.err)
     local by = {}

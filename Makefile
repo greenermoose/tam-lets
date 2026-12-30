@@ -11,7 +11,7 @@
 # linked statically. They come from the clones beside this one, or from
 # LIBTAM_PREFIX and ATOM_PREFIX when those are given.
 
-LUA ?= lua
+LUA ?= lua5.5
 TIMING ?= 1
 export TIMING
 

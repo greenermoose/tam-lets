@@ -1,4 +1,4 @@
-#!/usr/bin/lua
+#!/usr/bin/lua5.5
 -- tamlinux:summary=Print the Muse usage record as JSON
 -- tamlinux:args=[--force] [--limits-only]
 -- tam-agent-usage-muse -- Collect Muse Code usage into one display-ready JSON record.

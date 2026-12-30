@@ -4,7 +4,7 @@ local tests_dir = source:match("^(.*)/[^/]*$") or "."
 local MANAGE = tests_dir .. "/../../src/plugins/fred.clock/manage-event.lua"
 -- The fetcher stays with tam-dock, in the clone beside this one.
 local FETCH = tests_dir .. "/../../../tam-twig/src/desktop/plugins/fred.clock/fetch-events.lua"
-local LUA = H.which("lua") or "/usr/bin/lua"
+local LUA = H.which("lua5.5") or "/usr/bin/lua5.5"
 local T = H.suite("fred_clock_manage")
 
 local function setup()

@@ -1,4 +1,4 @@
-#!/usr/bin/lua
+#!/usr/bin/lua5.5
 -- manage-event.lua — Local calendar event manager for fred.clock.
 -- Adds, deletes events in a local .ics and registers the feed in calendars.json.
 

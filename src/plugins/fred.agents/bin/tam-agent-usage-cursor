@@ -1,4 +1,4 @@
-#!/usr/bin/lua
+#!/usr/bin/lua5.5
 -- omarchy:summary=Print the Cursor usage record as JSON
 -- omarchy:args=[--force] [--limits-only]
 -- omarchy:hidden=true

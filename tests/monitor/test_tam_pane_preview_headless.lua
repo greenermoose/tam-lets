@@ -56,7 +56,7 @@ else
 end
 ]==]
 
-local FAKE_PANE_OUTPUT = [==[#!/usr/bin/lua
+local FAKE_PANE_OUTPUT = [==[#!/usr/bin/lua5.5
 local runtime = os.getenv("XDG_RUNTIME_DIR") or "/tmp"
 local state_path = runtime .. "/fake-state.lua"
 local mode_path = runtime .. "/fake-mode"
