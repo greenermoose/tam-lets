@@ -201,16 +201,6 @@ static void render_panel(void)
 	atom_expand(open_panel->content, 1, 1);
 	atom_box_padding_set(open_panel->content, 0);
 	atom_box_spacing_set(open_panel->content, 6);
-	atom_widget *scroller = atom_scroller_add(open_panel->content);
-	if (!scroller)
-		return;
-	atom_expand(scroller, 1, 1);
-	atom_scroller_keyboard_set(scroller, true);
-	atom_widget *col = atom_box_add(scroller, ATOM_VERTICAL);
-	if (!col)
-		return;
-	atom_box_padding_set(col, 4);
-	atom_box_spacing_set(col, 6);
 
 	tam_jtree *system = tam_jtree_object_get(stats, "system");
 	tam_jtree *cpu = tam_jtree_object_get(stats, "cpu");
@@ -221,8 +211,9 @@ static void render_panel(void)
 	tam_jtree *network = tam_jtree_object_get(stats, "network");
 	tam_jtree *io = tam_jtree_object_get(stats, "io");
 
-	atom_widget *hero = atom_box_add(col, ATOM_HORIZONTAL);
-	atom_box_padding_set(hero, 0);
+	atom_widget *hero = applet_panel_header(open_panel->content);
+	if (!hero)
+		return;
 	atom_box_spacing_set(hero, 12);
 	atom_widget *icon = atom_label_add(hero, SYSINFO_GLYPH);
 	atom_style(icon, "title");
@@ -257,7 +248,18 @@ static void render_panel(void)
 	atom_widget *badge_l = atom_label_add(hero, badge);
 	atom_style(badge_l, "small");
 
-	atom_separator_add(col);
+	atom_separator_add(open_panel->content);
+
+	atom_widget *scroller = atom_scroller_add(open_panel->content);
+	if (!scroller)
+		return;
+	atom_expand(scroller, 1, 1);
+	atom_scroller_keyboard_set(scroller, true);
+	atom_widget *col = atom_box_add(scroller, ATOM_VERTICAL);
+	if (!col)
+		return;
+	atom_box_padding_set(col, 4);
+	atom_box_spacing_set(col, 6);
 	atom_widget *cpu_hdr = atom_label_add(col, "PROCESSOR (CPU)");
 	atom_style(cpu_hdr, "sysinfo-heading");
 	atom_widget *cpu_row = atom_box_add(col, ATOM_HORIZONTAL);

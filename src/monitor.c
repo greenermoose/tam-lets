@@ -841,8 +841,7 @@ static void render_panel(void)
 	struct mon_display *mons = active_mons(&n);
 
 	/* Header row */
-	atom_widget *hdr = atom_box_add(open_panel->content, ATOM_HORIZONTAL);
-	atom_box_padding_set(hdr, 0);
+	atom_widget *hdr = applet_panel_header(open_panel->content);
 	atom_box_spacing_set(hdr, 10);
 	OWNED char *tstr = format("%s  %s", MONITOR_GLYPH, count_title(n));
 	atom_widget *title = atom_label_add(hdr, tstr);
@@ -855,8 +854,6 @@ static void render_panel(void)
 		atom_on(al_btn, ATOM_CLICKED, align_cb, NULL);
 	atom_widget *spacer = atom_label_add(hdr, "");
 	atom_expand(spacer, 1, 0);
-	atom_widget *esc = atom_label_add(hdr, "Esc to close");
-	atom_style(esc, "small");
 
 	/* Saved Layouts bar */
 	atom_widget *sl_hdr = atom_label_add(open_panel->content, "SAVED LAYOUTS");

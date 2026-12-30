@@ -55,6 +55,10 @@ bool applet_save(tam_jtree *values);
 void applet_changed(void);
 /* Close the panel as Escape does. */
 void applet_panel_close(void);
+/* Add the standard panel header with the close X (and "Back to System"
+ * when opened from Settings). Returns the expandable slot for the applet's
+ * own header title or controls. */
+atom_widget *applet_panel_header(atom_widget *parent);
 /* A button that calls cb with data, or NULL. */
 atom_widget *applet_button(atom_widget *parent, const char *text, atom_cb cb,
     void *data);

@@ -311,6 +311,14 @@ static void test_lifecycle_and_panel(void)
     assert(!rail_input(rail_w, &ev, open_panel));
     assert(!strcmp(selected_provider(NULL)->id, "cursor"));
     key_toggle_focus(open_panel->root, NULL);
+    assert(!open_panel->rail_focused);
+    assert(open_panel->close_btn && atom_focused(open_panel->close_btn));
+    key_toggle_focus(open_panel->root, NULL);
+    assert(open_panel->rail_focused);
+    key_toggle_focus(open_panel->root, (void *)1);
+    assert(!open_panel->rail_focused);
+    assert(open_panel->close_btn && atom_focused(open_panel->close_btn));
+    key_toggle_focus(open_panel->root, NULL);
     assert(open_panel->rail_focused);
 
     /* Wheel scroll passes through unused to the rail scroller. */

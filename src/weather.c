@@ -72,7 +72,6 @@ enum wx_pending {
     WX_PEND_LOC,
     WX_PEND_MAP,
     WX_PEND_REFRESH,
-    WX_PEND_CLOSE,
     WX_PEND_PREV,
     WX_PEND_NEXT
 };
@@ -868,7 +867,7 @@ static void draw_daily_outlook(atom_widget *canvas, struct atom_surface *s,
     }
 }
 
-enum wx_icon_kind { WX_ICO_GEAR, WX_ICO_MAP, WX_ICO_REFRESH, WX_ICO_CLOSE, WX_ICO_PREV, WX_ICO_NEXT };
+enum wx_icon_kind { WX_ICO_GEAR, WX_ICO_MAP, WX_ICO_REFRESH, WX_ICO_PREV, WX_ICO_NEXT };
 
 struct wx_icon_btn {
     enum wx_icon_kind kind;
@@ -922,17 +921,6 @@ static void draw_wx_icon(atom_widget *canvas, struct atom_surface *s,
             };
             atom_draw_polyline(s, seg, 2, t_w, ic);
         }
-    } else if (b->kind == WX_ICO_CLOSE) {
-        float r = 5.0f * sc, w = 2.0f * sc;
-        float d1[4] = { cx - r, cy - r, cx + r, cy + r };
-        float d2[4] = { cx + r, cy - r, cx - r, cy + r };
-        atom_draw_polyline(s, d1, 2, w, ic);
-        atom_draw_polyline(s, d2, 2, w, ic);
-        float cap = w * 0.48f;
-        atom_draw_disc(s, cx - r, cy - r, cap, ic);
-        atom_draw_disc(s, cx + r, cy + r, cap, ic);
-        atom_draw_disc(s, cx + r, cy - r, cap, ic);
-        atom_draw_disc(s, cx - r, cy + r, cap, ic);
     } else if (b->kind == WX_ICO_REFRESH) {
         const float pi = 3.14159265f;
         float r = 5.6f * sc, w = 1.7f * sc;
@@ -993,8 +981,6 @@ static void run_wx_pending(void *unused)
         map_location();
     } else if (p == WX_PEND_REFRESH) {
         refresh();
-    } else if (p == WX_PEND_CLOSE) {
-        applet_panel_close();
     } else if ((p == WX_PEND_PREV || p == WX_PEND_NEXT) && page->hourly_canvas) {
         double step = atom_widget_px(page->hourly_canvas, 74) * 5;
         double next = page->scroll_x + (p == WX_PEND_NEXT ? step : -step);
@@ -1721,9 +1707,8 @@ static bool build(atom_widget *parent)
     atom_box_padding_set(root, 0);
     atom_box_spacing_set(root, 8);
 
-    /* Header row: Gear & Location pill on left; Map, Refresh, Close vector icons on right */
-    atom_widget *hdr = atom_box_add(root, ATOM_HORIZONTAL);
-    atom_box_padding_set(hdr, 0);
+    /* Header row: Gear & Location pill on left; Map, Refresh, and shared Close X on right */
+    atom_widget *hdr = applet_panel_header(root);
     atom_box_spacing_set(hdr, 6);
     page->settings_btn = add_wx_icon(hdr, WX_ICO_GEAR, WX_PEND_SETTINGS, 28, "Weather settings");
     page->loc_btn = applet_button(hdr, "\uf041  Weather", show_editor, NULL);
@@ -1733,7 +1718,6 @@ static bool build(atom_widget *parent)
     atom_expand(hdr_sp, 1, 0);
     page->map_btn = add_wx_icon(hdr, WX_ICO_MAP, WX_PEND_MAP, 28, "Open location on map");
     add_wx_icon(hdr, WX_ICO_REFRESH, WX_PEND_REFRESH, 28, "Refresh weather");
-    add_wx_icon(hdr, WX_ICO_CLOSE, WX_PEND_CLOSE, 28, "Close");
 
     /* Inline collapsible settings card */
     page->settings_card = atom_box_add(root, ATOM_VERTICAL);

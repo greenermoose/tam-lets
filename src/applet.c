@@ -16,6 +16,7 @@ static struct {
     atom_widget *window;
     long serial;   /* the dock's number for this opening */
     bool hover;    /* closes when the pointer leaves, until it is used */
+    bool has_back; /* opened from Settings; show "Back to System" in header */
 } panel;
 
 static void send_panel(long serial, const char *state) {
@@ -46,6 +47,22 @@ void applet_changed(void) {
 
 void applet_panel_close(void) {
     panel_ended("closed");
+}
+
+static void close_clicked(atom_widget *button, void *data) {
+    (void)button;
+    (void)data;
+    applet_panel_close();
+}
+
+static void back(atom_widget *button, void *data);
+
+atom_widget *applet_panel_header(atom_widget *parent) {
+    atom_widget *slot = atom_panel_header_add(parent, close_clicked, NULL);
+    if (slot != NULL && panel.has_back) {
+        atom_on(atom_button_add(slot, "Back to System"), ATOM_CLICKED, back, NULL);
+    }
+    return slot;
 }
 
 atom_widget *applet_button(atom_widget *parent, const char *text, atom_cb cb,
@@ -159,9 +176,7 @@ static bool build_panel(const tam_link_msg_t *msg) {
     atom_box_padding_set(body, 8);
     atom_box_spacing_set(body, 4);
     atom_expand(body, 1, 1);
-    if (tam_link_long(msg, "back", 0, 1, 0) != 0) {
-        atom_on(atom_button_add(body, "Back to System"), ATOM_CLICKED, back, NULL);
-    }
+    panel.has_back = tam_link_long(msg, "back", 0, 1, 0) != 0;
     atom_win_hover_set(panel.window, panel_hover, NULL);
     atom_win_click_set(panel.window, panel_clicked, NULL);
     atom_win_key_filter_set(panel.window, panel_key, NULL);

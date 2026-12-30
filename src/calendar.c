@@ -31,7 +31,7 @@ struct agenda {
     enum { EDIT_NONE, EDIT_LIFE, EDIT_EVENT, EDIT_SETTINGS } editing;
     enum {
         PENDING_NONE, PENDING_LIFE, PENDING_CLEAR, PENDING_DAY,
-        PENDING_SETTINGS, PENDING_TODAY, PENDING_CLOSE,
+        PENDING_SETTINGS, PENDING_TODAY,
         PENDING_TOGGLE_YEAR, PENDING_TOGGLE_LIFE, PENDING_TOGGLE_WEEKS
     } pending;
     int pending_day_offset;
@@ -528,8 +528,6 @@ static void run_pending(void *unused)
 		toggle_settings(agenda);
 	else if (pending == PENDING_TODAY)
 		go_today(agenda);
-	else if (pending == PENDING_CLOSE)
-		applet_panel_close();
 	else if (pending == PENDING_TOGGLE_YEAR)
 		toggle_year_bar(agenda);
 	else if (pending == PENDING_TOGGLE_LIFE)
@@ -1342,7 +1340,7 @@ static void go_today(struct agenda *agenda)
 	step_months(agenda, 0);
 }
 
-enum hdr_kind { HDR_GEAR, HDR_CLOSE, HDR_TITLE };
+enum hdr_kind { HDR_GEAR, HDR_TITLE };
 
 struct hdr_widget {
 	struct agenda *agenda;
@@ -1397,21 +1395,7 @@ static void draw_hdr_widget(atom_widget *canvas, struct atom_surface *s,
 		sc = 1.0f;
 	atom_color ic = h->active ? accent : (h->hovered ? fg : cal_with_alpha(fg, 210));
 
-	if (h->kind == HDR_CLOSE) {
-		/* Crisp window close X (two clean diagonal strokes) */
-		float r = 5.2f * sc;
-		float w = 2.0f * sc;
-		float d1[4] = { cx - r, cy - r, cx + r, cy + r };
-		float d2[4] = { cx + r, cy - r, cx - r, cy + r };
-		atom_draw_polyline(s, d1, 2, w, ic);
-		atom_draw_polyline(s, d2, 2, w, ic);
-		/* Round endcaps so the X looks crisp like a native titlebar button */
-		float cap = w * 0.48f;
-		atom_draw_disc(s, cx - r, cy - r, cap, ic);
-		atom_draw_disc(s, cx + r, cy + r, cap, ic);
-		atom_draw_disc(s, cx + r, cy - r, cap, ic);
-		atom_draw_disc(s, cx - r, cy + r, cap, ic);
-	} else if (h->kind == HDR_GEAR) {
+	if (h->kind == HDR_GEAR) {
 		/* Crisp 8-tooth vector gear with true transparent center hole */
 		const float pi = 3.14159265f;
 		float r_ring = 4.6f * sc;
@@ -1462,8 +1446,7 @@ static bool input_hdr_widget(atom_widget *canvas, const struct atom_canvas_input
 	}
 	if (in->type == ATOM_CANVAS_PRESS && in->button == ATOM_POINTER_LEFT) {
 		if (agenda->pending == PENDING_NONE) {
-			agenda->pending = h->kind == HDR_GEAR ? PENDING_SETTINGS :
-				h->kind == HDR_CLOSE ? PENDING_CLOSE : PENDING_TODAY;
+			agenda->pending = h->kind == HDR_GEAR ? PENDING_SETTINGS : PENDING_TODAY;
 			atom_loop_defer(atom_main_loop(), run_pending, NULL);
 		}
 		return true;
@@ -1800,15 +1783,12 @@ static bool render_agenda(struct agenda *agenda)
 	atom_widget *fixed = section(body, agenda, false);
 	atom_box_padding_set(fixed, 0);
 	atom_widget *top = section(fixed, agenda, true);
-	atom_widget *hdr = atom_box_add(top, ATOM_HORIZONTAL);
-	atom_box_padding_set(hdr, 0);
-	atom_box_spacing_set(hdr, 4);
+	atom_widget *hdr = applet_panel_header(top);
 	add_hdr_widget(hdr, agenda, HDR_GEAR, NULL, agenda->editing == EDIT_SETTINGS, "Calendar settings");
 	char today_str[64];
 	calendar_long_date(agenda->today, true, today_str, sizeof today_str);
 	OWNED char *today_banner = format("Today is %s", today_str);
 	atom_widget *today_btn = add_hdr_widget(hdr, agenda, HDR_TITLE, today_banner, false, "Return to today (t)");
-	add_hdr_widget(hdr, agenda, HDR_CLOSE, NULL, false, "Close");
 	atom_separator_add(top);
 
 	if (agenda->editing == EDIT_SETTINGS) {

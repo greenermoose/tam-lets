@@ -42,6 +42,7 @@ enum update_kind { UPDATE_NONE = 0, UPDATE_LIMITS, UPDATE_NORMAL, UPDATE_FORCE }
 struct panel_view {
     atom_widget *root;
     atom_widget *win;
+    atom_widget *close_btn;
     atom_widget *main_row;
     atom_widget *rail_slot;
     atom_widget *rail_scroller;
@@ -659,17 +660,35 @@ static void key_refresh(atom_widget *w, void *unused)
     agents_refresh();
 }
 
-static void key_toggle_focus(atom_widget *w, void *unused)
+static void key_toggle_focus(atom_widget *w, void *data)
 {
     (void)w;
-    (void)unused;
-    if (!open_panel || !providers.len)
+    if (!open_panel)
         return;
-    open_panel->rail_focused = !open_panel->rail_focused;
-    atom_widget *target = open_panel->rail_focused ?
-        open_panel->rail : open_panel->details_scroller;
-    if (target)
-        atom_focus(target);
+    bool back = data != NULL;
+    atom_widget *order[3];
+    size_t n = 0;
+    if (providers.len && open_panel->rail)
+        order[n++] = open_panel->rail;
+    if (open_panel->details_scroller)
+        order[n++] = open_panel->details_scroller;
+    if (open_panel->close_btn)
+        order[n++] = open_panel->close_btn;
+    if (n == 0)
+        return;
+    size_t cur = n;
+    for (size_t i = 0; i < n; i++) {
+        if (atom_focused(order[i])) {
+            cur = i;
+            break;
+        }
+    }
+    if (cur == n)
+        cur = (open_panel->rail_focused && providers.len) ? 0 : (n > 1 ? 1 : 0);
+    size_t next = back ? (cur + n - 1) % n : (cur + 1) % n;
+    atom_widget *target = order[next];
+    open_panel->rail_focused = (target == open_panel->rail);
+    atom_focus(target);
     if (open_panel->rail)
         atom_canvas_redraw(open_panel->rail);
 }
@@ -1020,6 +1039,13 @@ static bool build(atom_widget *parent)
     view->rail_hover = RAIL_UNSET;
     view->rail_from = RAIL_UNSET;
     view->rail_pressed_at = RAIL_UNSET;
+    atom_widget *hdr = applet_panel_header(root);
+    if (hdr) {
+        atom_widget *title = atom_label_add(hdr, "AI Agents");
+        atom_style(title, "title");
+        atom_expand(title, 1, 0);
+        view->close_btn = atom_panel_header_close_get(hdr);
+    }
     view->main_row = atom_box_add(root, ATOM_HORIZONTAL);
     view->footer_slot = atom_box_add(root, ATOM_VERTICAL);
     if (!view->main_row || !view->footer_slot ||
@@ -1078,7 +1104,7 @@ static bool build(atom_widget *parent)
     atom_scope_key(root, 0, ATOM_KEY_J, key_next, NULL);
     atom_scope_key(root, 0, ATOM_KEY_R, key_refresh, NULL);
     atom_scope_key(root, 0, ATOM_KEY_TAB, key_toggle_focus, NULL);
-    atom_scope_key(root, ATOM_MOD_SHIFT, ATOM_KEY_TAB, key_toggle_focus, NULL);
+    atom_scope_key(root, ATOM_MOD_SHIFT, ATOM_KEY_TAB, key_toggle_focus, (void *)1);
     open_panel = view;
     applet_timer_set(&view->tick_timer, PANEL_TICK_MS, panel_tick);
     rescan_usage_dir();

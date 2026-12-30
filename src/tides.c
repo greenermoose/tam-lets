@@ -1340,7 +1340,9 @@ static bool build(atom_widget *parent)
         return false;
     }
     atom_expand(root, 1, 1);
-    page->title = atom_label_add(root, "");
+    atom_widget *hdr = applet_panel_header(root);
+    page->title = atom_label_add(hdr ? hdr : root, "");
+    atom_expand(page->title, 1, 0);
     atom_style(page->title, "heading");
     atom_label_wrap_set(page->title, true);
     atom_widget *actions = atom_box_add(root, ATOM_HORIZONTAL);
