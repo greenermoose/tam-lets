@@ -3,9 +3,14 @@ WHATNOW
 What tam-lets is doing now and what comes next. Read this first.
 Revise it at the end of every session (work/README-work).
 
-Updated: 2026-12-29, with W13
+Updated: 2026-12-30, with W14
 
 STATE
+
+  0.4.4 on dev (W14): all six applets use tam-atom 0.6.31's shared panel
+  header and rounded-X close button, with Back to System in the same row
+  and System Information's header pinned above its scroller. Installed in
+  ~/.local/bin and verified live (Fred: "1 all good").
 
   0.4.3 on dev (W13): commands in ~/.local/bin come before the packaged
   ones. Needs libtam 0.56.1. Fred has not tried it.

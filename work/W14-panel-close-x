@@ -1,0 +1,47 @@
+W14 STANDARD PANEL CLOSE X (0.4.4)
+
+Date: 2026-12-30
+AI harness: agy 1.6.6
+AI model: gemini-neon-medium
+Commits: 5a537ad
+
+GUIDANCE
+
+  Fred: "Standardize the top of each applet panel with a consistent X that
+  looks and works the same. I want a consistent way to close the applet
+  panels. The way the close X looks and works on the calendar and weather
+  applets is good. Make that happen for all applets. Consider standard
+  applet panel code, perhaps in a library, that all applets can use."
+
+  Fred: "A codex session has planned how to standardize the close buttons
+  for tam-lets applets, but it ran out of tokens before it could implement
+  its plan. Find the session, get up to speed, take over the work claims,
+  and finish the project. Ask if you have any questions."
+
+DONE
+
+  - Added applet_panel_header() in src/applet.c using tam-atom's
+    atom_panel_header_add() (0.6.31), keeping Back to System in the same
+    header slot and closing via applet_panel_close().
+  - Migrated Calendar, Weather, Tides, Agents, Monitor, and System
+    Information to the shared header. System Information's header now sits
+    above its scroller so the X stays visible while scrolling.
+  - Included the close X in Agents' Tab/Shift+Tab cycle and updated
+    tests/test_agents.c.
+
+LIMITS
+
+  - Needs tam-atom 0.6.31.
+
+CHECKED
+
+  - make test (all C unit tests and Lua collector/headless preview suites)
+    and live desktop trial with tam-twig 0.4.105 (Fred: "1 all good").
+
+FAILED
+
+  - Nothing.
+
+HANDOFF
+
+  - Ready for Tamlinux 0.9.5 alongside tam-atom 0.6.31 and tam-twig 0.4.105.
