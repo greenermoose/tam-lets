@@ -51,6 +51,7 @@ struct panel_view {
     atom_widget *details_host;
     atom_widget *details;
     atom_widget *details_scroller;
+    atom_widget *refresh_btn;
     atom_widget *footer_slot;
     atom_widget *footer;
     atom_widget *footer_version;
@@ -94,10 +95,11 @@ static bool sync_dirty;
 static struct panel_view *open_panel;
 
 static void render_panel(void);
+static void sync_refresh_button(struct panel_view *view);
 static void run_update(enum update_kind kind, const char *const *only_ids);
 static void agents_refresh(void);
 static void agents_next(void);
-static void agents_launch(atom_widget *anchor);
+static void agents_launch(void);
 
 static struct local_record *record_at(size_t i) {
     return *TAM_VEC_GET(&records, struct local_record *, i);
@@ -283,6 +285,7 @@ static void update_done(tam_exec_result_t *result, void *unused) {
         pending_update = UPDATE_NONE;
         run_update(next, NULL);
     }
+    sync_refresh_button(open_panel);
 }
 
 /* One collection at a time; only_ids is NULL-terminated, or NULL for all. */
@@ -333,6 +336,7 @@ static void run_update(enum update_kind kind, const char *const *only_ids) {
     update_job = tam_exec_start(atom_main_loop(), argv.data, &opts, update_done, NULL);
     tam_vec_free(&argv);
     tam_env_free(env);
+    sync_refresh_button(open_panel);
 }
 
 static bool due_fired(void *unused);
@@ -623,18 +627,23 @@ static void sync_rail(struct panel_view *view)
         atom_canvas_redraw(view->rail);
 }
 
+static void sync_refresh_button(struct panel_view *view)
+{
+    if (!view || !view->refresh_btn)
+        return;
+    const bool busy = update_job != NULL;
+    atom_button_text_set(view->refresh_btn, busy ? "Refreshing\xe2\x80\xa6" : "Refresh");
+    atom_disabled_set(view->refresh_btn, busy);
+    atom_tooltip_set(view->refresh_btn,
+        busy ? "Refreshing agent usage and limits\xe2\x80\xa6"
+             : "Refresh agent usage and limits (r)");
+}
+
 static void refresh_clicked(atom_widget *button, void *unused)
 {
     (void)button;
     (void)unused;
     agents_refresh();
-}
-
-static void launch_clicked(atom_widget *button, void *unused)
-{
-    (void)unused;
-    agents_launch(button);
-    applet_panel_close();
 }
 
 static void key_prev(atom_widget *w, void *unused)
@@ -706,9 +715,9 @@ static char *hero_meta(const struct provider *p)
 }
 
 static void populate_provider_details(atom_widget *col, const struct provider *p,
-    int64_t current_ms)
+    int64_t current_ms, atom_widget **refresh_out)
 {
-    /* Compact sub-header: tier/status + quick actions */
+    /* Compact sub-header: tier/status + refresh action */
     atom_widget *header = atom_box_add(col, ATOM_HORIZONTAL);
     atom_box_padding_set(header, 0);
     atom_box_spacing_set(header, 6);
@@ -719,10 +728,9 @@ static void populate_provider_details(atom_widget *col, const struct provider *p
     atom_style(sub, *p->usage_status ? "danger" : "muted");
     atom_widget *refresh_btn = applet_button(header, "Refresh", refresh_clicked, NULL);
     if (refresh_btn)
-        atom_style(refresh_btn, "flat");
-    atom_widget *launch_btn = applet_button(header, "Launch", launch_clicked, NULL);
-    if (launch_btn)
-        atom_style(launch_btn, "flat");
+        atom_tooltip_set(refresh_btn, "Refresh agent usage and limits (r)");
+    if (refresh_out)
+        *refresh_out = refresh_btn;
 
     /* Auth / status notice */
     if (*p->usage_status && *p->auth_help) {
@@ -942,7 +950,7 @@ static void update_anticipated_size(struct panel_view *view, int64_t current_ms)
             continue;
         atom_box_padding_set(probe, 4);
         atom_box_spacing_set(probe, 8);
-        populate_provider_details(probe, cand, current_ms);
+        populate_provider_details(probe, cand, current_ms, NULL);
         int h = atom_widget_content_height(probe, probe_w);
         if (h > max_dev_h)
             max_dev_h = h;
@@ -965,6 +973,7 @@ static void render_panel(void)
         atom_del(open_panel->details);
         open_panel->details = NULL;
         open_panel->details_scroller = NULL;
+        open_panel->refresh_btn = NULL;
     }
     if (p && open_panel->anticipated_h <= 0)
         update_anticipated_size(open_panel, current_ms);
@@ -996,7 +1005,8 @@ static void render_panel(void)
         return;
     }
 
-    populate_provider_details(col, p, current_ms);
+    populate_provider_details(col, p, current_ms, &open_panel->refresh_btn);
+    sync_refresh_button(open_panel);
     if (open_panel->anticipated_h > 0)
         atom_min_size(col, 0, open_panel->anticipated_h);
 }
@@ -1202,16 +1212,12 @@ static void agents_next(void)
     select_provider_index((int)index + 1, true);
 }
 
-/* anchor shows why when tam-agent cannot start; the bar item is the dock's. */
-static void agents_launch(atom_widget *anchor)
+static void agents_launch(void)
 {
     OWNED char *helper = forecast_helper("tam-agent");
     const char *argv[] = { helper ? helper : "tam-agent", "--pick", NULL };
-    if (tam_spawn_detached(argv) != 0) {
+    if (tam_spawn_detached(argv) != 0)
         fprintf(stderr, "tam-agents: cannot launch tam-agent: %s\n", strerror(errno));
-        if (anchor)
-            atom_tooltip_show(anchor, "Could not launch tam-agent");
-    }
 }
 
 static void start_agents(void)
@@ -1265,7 +1271,7 @@ static void click(bool middle)
     if (middle)
         agents_next();
     else
-        agents_launch(NULL);
+        agents_launch();
 }
 
 static void action(const char *name)

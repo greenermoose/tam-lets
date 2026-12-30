@@ -513,6 +513,7 @@ static void test_absent_failed_and_stale_providers(void)
     assert(win != NULL);
     assert(build(win));
     assert(open_panel->rail_rows_count == 0);
+    assert(open_panel->refresh_btn == NULL);
     assert(atom_win_render(win) != NULL);
 
     /* Failed/unauthenticated provider with local stats + stale limits provider. */
@@ -544,6 +545,15 @@ static void test_absent_failed_and_stale_providers(void)
     /* Switch to codex (stale limits) and render cleanly. */
     agents_next();
     assert(!strcmp(selected_provider(NULL)->id, "codex"));
+    assert(open_panel->refresh_btn != NULL);
+    assert(!atom_disabled_get(open_panel->refresh_btn));
+    update_job = (tam_exec_proc_t *)(uintptr_t)1;
+    sync_refresh_button(open_panel);
+    assert(atom_disabled_get(open_panel->refresh_btn));
+    assert(atom_win_render(win) != NULL);
+    update_job = NULL;
+    sync_refresh_button(open_panel);
+    assert(!atom_disabled_get(open_panel->refresh_btn));
     assert(atom_win_render(win) != NULL);
 
     atom_del(win);
