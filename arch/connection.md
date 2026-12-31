@@ -15,6 +15,7 @@ or a field it does not know.
 | `hello` | `version` `id` `settings` | First. The applet exits when it does not speak that version |
 | `open` | `output` `edge` `x` `bar` `gap` `hover` `back` `serial` | Open the panel, replacing an open one |
 | `close` | | Close it |
+| `pin` | | Keep a hover-opened panel open after pointer leave |
 | `click` | `button` | The `middle` or `right` button on the item |
 | `action` | `name` | One of the calls the applet listed |
 | `settings` | `json` | The applet's settings have changed |

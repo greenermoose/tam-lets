@@ -228,15 +228,7 @@ static void hello(const tam_link_msg_t *msg) {
 
 /* The accepted calls are a list such as "refresh,next". */
 static bool accepts(const char *name) {
-    const size_t length = strlen(name);
-    for (const char *at = self->actions; length > 0 && *at != '\0'; ) {
-        const size_t part = strcspn(at, ",");
-        if (part == length && strncmp(at, name, part) == 0) {
-            return true;
-        }
-        at += part + (at[part] == ',');
-    }
-    return false;
+    return tam_sv_list_contains(tam_sv_from_cstr(self->actions), ',', name);
 }
 
 static void on_message(tam_link_t *link, const tam_link_msg_t *msg, void *data) {
@@ -248,6 +240,8 @@ static void on_message(tam_link_t *link, const tam_link_msg_t *msg, void *data) 
         open_panel(msg);
     } else if (strcmp(msg->name, "close") == 0) {
         close_panel();
+    } else if (strcmp(msg->name, "pin") == 0) {
+        panel.hover = false;
     } else if (strcmp(msg->name, "settings") == 0) {
         read_settings(tam_link_get(msg, "json"));
     } else if (strcmp(msg->name, "saved") == 0) {
