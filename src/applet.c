@@ -128,6 +128,22 @@ static void panel_hover(atom_widget *window, bool inside, void *data) {
     }
 }
 
+static void show_guide(void *data) {
+    (void)data;
+    static const tam_tui_action_t rows[] = {
+        {"focus", "Next or previous control", {"Tab", "Shift+Tab"}, 0},
+        {"use", "Use the control", {"Enter", "Space"}, 0},
+        {"look", "Curve and Hours: look earlier or later", {"Left", "Right"}, 0},
+        {"now", "Tide curve: back to now", {"Home"}, 0},
+        {"close", "Close the panel", {"Escape"}, 0},
+    };
+    atom_guide_open(panel.window, &(tam_guide_t){
+        .program = "tam-lets", .version = LETS_VERSION,
+        .context = self->name,
+        .intro = "This panel opened from the dock. Escape closes it.",
+        .extra = rows, .count = sizeof rows / sizeof rows[0] });
+}
+
 static bool build_panel(const tam_link_msg_t *msg) {
     const char *output = tam_link_get(msg, "output");
     const char *edge = tam_link_get(msg, "edge");
@@ -180,6 +196,7 @@ static bool build_panel(const tam_link_msg_t *msg) {
     atom_win_hover_set(panel.window, panel_hover, NULL);
     atom_win_click_set(panel.window, panel_clicked, NULL);
     atom_win_key_filter_set(panel.window, panel_key, NULL);
+    atom_guide_bind(panel.window, show_guide, NULL);
     return self->panel(body);
 }
 

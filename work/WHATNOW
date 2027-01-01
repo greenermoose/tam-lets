@@ -7,6 +7,8 @@ Updated: 2026-12-30, with W14
 
 STATE
 
+  0.4.5 on dev (W15): Applet panels have the shared Guide.
+
   0.4.4 on dev (W14): all six applets use tam-atom 0.6.31's shared panel
   header and rounded-X close button, with Back to System in the same row
   and System Information's header pinned above its scroller. Installed in
