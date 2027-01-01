@@ -8,8 +8,8 @@
 #   make clean      remove build/
 #
 # The only dependencies are the C library, libtam and tam-atom, the last two
-# linked statically. They come from the clones beside this one, or from
-# LIBTAM_PREFIX and ATOM_PREFIX when those are given.
+# linked statically. They come from LIBTAM_PREFIX and ATOM_PREFIX, by default
+# ~/.local, never from a clone beside this one.
 
 LUA ?= lua5.5
 TIMING ?= 1
@@ -36,12 +36,12 @@ PAR          = $(if $(findstring jobserver,$(MAKEFLAGS)),,-j$(JOBS))
 
 PREFIX ?= $(HOME)/.local
 BINDIR ?= $(PREFIX)/bin
-LIBTAM_DIR ?= ../libtam
-ATOM_DIR ?= ../tam-atom
-LIBTAM_LIBDIR = $(if $(LIBTAM_PREFIX),$(LIBTAM_PREFIX)/lib,$(LIBTAM_DIR)/build)
-LIBTAM_INCLUDE = $(or $(LIBTAM_PREFIX),$(LIBTAM_DIR))/include
-ATOM_LIBDIR = $(if $(ATOM_PREFIX),$(ATOM_PREFIX)/lib,$(ATOM_DIR)/build)
-ATOM_INCLUDE = $(or $(ATOM_PREFIX),$(ATOM_DIR))/include
+LIBTAM_PREFIX ?= $(HOME)/.local
+ATOM_PREFIX ?= $(HOME)/.local
+LIBTAM_LIBDIR = $(LIBTAM_PREFIX)/lib
+LIBTAM_INCLUDE = $(LIBTAM_PREFIX)/include
+ATOM_LIBDIR = $(ATOM_PREFIX)/lib
+ATOM_INCLUDE = $(ATOM_PREFIX)/include
 
 # Where objects and binaries go; make sanitize uses build/sanitize.
 B ?= build
@@ -50,7 +50,7 @@ VERSION := $(shell tr -d '[:space:]' < VERSION)
 CFLAGS ?= -O2 -g
 override CFLAGS += -std=c17 -Wall -Wextra -Wpedantic -Wshadow -Wvla \
 	-D_GNU_SOURCE -DLETS_VERSION='"$(VERSION)"' \
-	-Isrc $(shell pkg-config --cflags dbus-1) -I$(ATOM_INCLUDE) -I$(ATOM_DIR)/build/include -I$(LIBTAM_INCLUDE) \
+	-Isrc $(shell pkg-config --cflags dbus-1) -I$(ATOM_INCLUDE) -I$(LIBTAM_INCLUDE) \
 	-ffile-prefix-map=$(CURDIR)=. -MMD -MP
 # Leave out what no applet uses.
 override CFLAGS += -ffunction-sections -fdata-sections

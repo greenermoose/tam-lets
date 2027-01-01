@@ -3,9 +3,13 @@ WHATNOW
 What tam-lets is doing now and what comes next. Read this first.
 Revise it at the end of every session (work/README-work).
 
-Updated: 2026-12-30, with W14
+Updated: 2027-01-01, with W16
 
 STATE
+
+  0.4.6 on dev (W16): the build uses LIBTAM_PREFIX and
+  ATOM_PREFIX (default ~/.local), never the checkouts beside this one.
+  The program is unchanged. Install tam-atom to try a change to it here.
 
   0.4.5 on dev (W15): Applet panels have the shared Guide.
 

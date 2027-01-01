@@ -54,8 +54,8 @@ BUILD
 
   It needs the C library, libdbus, libtam 0.56.1 and tam-atom 0.6.29
   to build.
-  Clones beside this one are used unless LIBTAM_PREFIX and ATOM_PREFIX
-  name installed copies. Fetching uses curl. The panel needs tam-pane
+  Both are read from ~/.local unless LIBTAM_PREFIX and ATOM_PREFIX name
+  other folders. Clones beside this one are not used. Fetching uses curl. The panel needs tam-pane
   0.9.8 or later. Tides needs tam-dock 0.4.66 or later, weather 0.4.70,
   agents 0.4.71, system information 0.4.73, the calendar 0.4.74 and the monitor 0.4.78. The
   calendar adds and deletes events with the dock's fetcher. The agents' usage scripts also need bash, jq and
